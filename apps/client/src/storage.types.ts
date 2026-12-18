@@ -14,7 +14,7 @@ export type JournalTrade = {
 export type PendingChange = {
   id: string;
   entityId: string;
-  operation: "trade.upsert";
+  operation: "trade.upsert" | "trade.delete";
   payload: string;
   createdAt: string;
 };
@@ -22,6 +22,8 @@ export type PendingChange = {
 export type JournalStorage = {
   loadTrades(): Promise<JournalTrade[]>;
   saveTrade(trade: JournalTrade): Promise<void>;
+  deleteTrade(id: string): Promise<void>;
+  mergeTrades(trades: JournalTrade[]): Promise<number>;
   getPendingChanges(limit?: number): Promise<PendingChange[]>;
   markChangesSynced(ids: string[]): Promise<void>;
 };
