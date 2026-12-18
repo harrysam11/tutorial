@@ -11,26 +11,15 @@ A multi-user trading journal and performance analytics platform for manual trade
 - Optional AI assistance, always opt-in; AI is not required for core workflows.
 - No trade execution, custody, withdrawal, or broker credential storage.
 
-## Initial architecture
+## Technology
 
-- Web: Next.js + TypeScript.
-- Android: Kotlin + Jetpack Compose.
-- Backend: Supabase Auth, PostgreSQL, private Storage, and Edge Functions.
-- Local data: IndexedDB for web and Room for Android.
-- Domain packages: shared financial calculations, validation, analytics contracts, and API schemas.
+- **Client:** React Native + Expo + TypeScript, shared across Android and web.
+- **Financial engine:** Rust with rust_decimal; one canonical calculation implementation.
+- **Backend:** Supabase Auth, PostgreSQL, private Storage, and Edge Functions.
+- **Offline storage (planned):** SQLite on Android and IndexedDB on web, with a durable outbox.
+- **Tests:** Vitest, Rust unit tests, cross-language financial fixtures, and Playwright.
 
-The backend is the synchronization authority. Offline clients write to durable outboxes, use idempotency keys, and reconcile server changes. Local storage must remain usable while offline. Backups are encrypted recovery artifacts, not a second active-active database.
-
-## Core product areas
-
-1. Overview and account performance.
-2. Trade journal, quick-add, trade details, partial fills, and partial exits.
-3. CSV import center with preview, validation, duplicate detection, and idempotent import.
-4. Accounts, instruments, strategies, tags, and attachments.
-5. Analytics, risk limits, daily/weekly/monthly reviews, and exports.
-6. Workspace members and roles.
-7. Optional read-only integrations and Telegram notifications.
-8. Optional AI coach, disabled by default.
+See docs/architecture.md for component boundaries and implementation status.
 
 ## Financial data rules
 
@@ -52,23 +41,23 @@ The backend is the synchronization authority. Offline clients write to durable o
 
 ## Delivery sequence
 
-- P0 — Recovery and foundation: verify available source, database, integrations, product decisions, and recovery material; establish schemas, contracts, and development environment.
-- P1 — Financial core: authentication, workspaces, accounts, instruments, executions, journal, and deterministic calculations.
-- P2 — Offline and insight: local persistence, outbox sync, conflict handling, imports, analytics, reviews, and exports.
-- P3 — Integrations and collaboration: role management, Telegram notifications, and carefully scoped read-only integrations.
-- P4 — Optional advanced tools: AI coach, replay, and backtesting only after core correctness and opt-in controls.
+- **P0 — Recovery and foundation:** verify available source, database, integrations, product decisions, and recovery material.
+- **P1 — Financial core:** auth, workspaces, accounts, instruments, executions, journal, and deterministic calculations.
+- **P2 — Offline and insight:** local persistence, outbox sync, conflict handling, imports, analytics, reviews, and exports.
+- **P3 — Integrations and collaboration:** role management, Telegram notifications, and carefully scoped read-only integrations.
+- **P4 — Optional advanced tools:** AI coach, replay, and backtesting only after core correctness and opt-in controls.
 
-## Required verification before release
+## Current implementation status
 
-- Financial calculation fixtures for supported asset classes, partial fills/exits, fees, and multi-currency accounts.
-- CSV import idempotency and malformed-input tests.
-- Cross-tenant access and role-permission tests.
-- Offline restart, retry, duplicate delivery, and conflict-resolution tests.
-- Backup/restore drills and responsive/accessibility checks.
+- [x] TypeScript monorepo and decimal linear-P&L foundation.
+- [x] Draft Expo client for Android + web with dashboard and quick journal interaction.
+- [x] Rust decimal financial-core crate and linear-adapter unit tests.
+- [ ] Persistent offline storage and sync outbox.
+- [ ] Rust WASM and Android bindings; parity fixtures with the existing TypeScript adapter.
+- [ ] Supabase schema, Auth, RLS, and Edge Functions.
+- [ ] Complete journal lifecycle, imports, analytics, and multi-user workspace UI.
 
-## Current status
-
-The repository was empty at initial inspection and is now the working home for SamFXBook 2.0. The `feat/samfxbook-foundation` branch contains the initial TypeScript domain package, decimal-based linear P&L adapter, ledger contracts, financial-model and data-model documentation, recovery inventory, and CI workflow. A draft pull request is open for review. The application UI, full asset-class adapters, database migrations, RLS policies, offline clients, integrations, and deployment are not yet implemented. CI has not reported a run, and tests have not yet been executed in this environment.
+The current client is a UI prototype: quick entries are in-memory only. Rust is not yet wired into the app. No Supabase project or production database has been modified. A draft pull request remains open for review.
 
 ## Working rules
 

@@ -6,10 +6,8 @@
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:rust": "cargo test --manifest-path crates/finance-core/Cargo.toml"
   },
-  "devDependencies": {
-    "typescript": "5.9.3",
-    "vitest": "3.2.4"
-  }
+  "devDependencies": {"typescript":"5.9.3","vitest":"3.2.4"}
 }
