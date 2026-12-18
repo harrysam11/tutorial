@@ -1,0 +1,11 @@
+[package]
+name = "samfxbook-finance-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+rust_decimal = { version = "=1.43.0", default-features = false, features = ["std"] }

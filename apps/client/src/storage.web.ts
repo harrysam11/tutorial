@@ -1,0 +1,73 @@
+import type { JournalStorage, JournalTrade, PendingChange } from "./storage.types";
+const NAME="samfxbook-local"; const VERSION=2; let dbPromise:Promise<IDBDatabase>|undefined;
+function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
+function database():Promise<IDBDatabase>{
+ if(typeof indexedDB==="undefined")return Promise.reject(new Error("IndexedDB is unavailable in this browser."));
+ if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
+  const request=indexedDB.open(NAME,VERSION);
+  request.onupgradeneeded=()=>{
+   const db=request.result;
+   if(!db.objectStoreNames.contains("trades")){const s=db.createObjectStore("trades",{keyPath:"id"});s.createIndex("createdAt","createdAt");}
+   if(!db.objectStoreNames.contains("outbox")){const s=db.createObjectStore("outbox",{keyPath:"id"});s.createIndex("createdAt","createdAt");s.createIndex("entityId","entityId");}
+   else {const s=request.transaction!.objectStore("outbox");if(!s.indexNames.contains("entityId"))s.createIndex("entityId","entityId");}
+  };
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error??new Error("Unable to open local journal."));request.onblocked=()=>reject(new Error("Close other SamFXBook tabs to upgrade local storage."));
+ });
+ return dbPromise;
+}
+function done(tx:IDBTransaction){return new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??new Error("Local transaction failed."));tx.onabort=()=>reject(tx.error??new Error("Local transaction rolled back."));});}
+function replaceOutbox(outbox:IDBObjectStore,id:string,event:PendingChange){
+ const request=outbox.index("entityId").getAllKeys(id);
+ request.onsuccess=()=>{for(const key of request.result)outbox.delete(key);outbox.put(event);};
+}
+export const loadTrades:JournalStorage["loadTrades"]=async()=>{
+ const tx=(await database()).transaction("trades","readonly");const req=tx.objectStore("trades").getAll();
+ const rows=await new Promise<JournalTrade[]>((resolve,reject)=>{req.onsuccess=()=>resolve(req.result as JournalTrade[]);req.onerror=()=>reject(req.error);});await done(tx);
+ return rows.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+};
+export const saveTrade:JournalStorage["saveTrade"]=async trade=>{
+ const db=await database(),local={...trade,syncState:"pending" as const},tx=db.transaction(["trades","outbox"],"readwrite");
+ tx.objectStore("trades").put(local);
+ replaceOutbox(tx.objectStore("outbox"),local.id,{id:newOutboxId(),entityId:local.id,operation:"trade.upsert",payload:JSON.stringify(local),createdAt:new Date().toISOString()});
+ await done(tx);
+};
+export const deleteTrade:JournalStorage["deleteTrade"]=async id=>{
+ const db=await database(),tx=db.transaction(["trades","outbox"],"readwrite");
+ tx.objectStore("trades").delete(id);
+ replaceOutbox(tx.objectStore("outbox"),id,{id:newOutboxId(),entityId:id,operation:"trade.delete",payload:JSON.stringify({id}),createdAt:new Date().toISOString()});
+ await done(tx);
+};
+export const mergeTrades:JournalStorage["mergeTrades"]=async trades=>{
+ const db=await database(),tx=db.transaction(["trades","outbox"],"readwrite"),store=tx.objectStore("trades"),outbox=tx.objectStore("outbox");
+ let imported=0;let conflict:Error|undefined;
+ for(const trade of trades){
+  const req=store.get(trade.id);
+  req.onsuccess=()=>{
+   const old=req.result as JournalTrade|undefined;
+   if(old){
+    const same=old.symbol===trade.symbol&&old.side===trade.side&&old.entry===trade.entry&&old.exit===trade.exit&&old.quantity===trade.quantity&&old.createdAt===trade.createdAt;
+    if(!same){conflict=new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");tx.abort();}
+    return;
+   }
+   const local={...trade,syncState:"pending" as const};store.add(local);
+   outbox.put({id:newOutboxId(),entityId:local.id,operation:"trade.upsert",payload:JSON.stringify(local),createdAt:new Date().toISOString()} satisfies PendingChange);
+   imported++;
+  };
+ }
+ try{await done(tx);}catch(error){throw conflict??error;}
+ return imported;
+};
+export const getPendingChanges:JournalStorage["getPendingChanges"]=async(limit=100)=>{
+ const tx=(await database()).transaction("outbox","readonly"),req=tx.objectStore("outbox").getAll();
+ const rows=await new Promise<PendingChange[]>((resolve,reject)=>{req.onsuccess=()=>resolve(req.result as PendingChange[]);req.onerror=()=>reject(req.error);});await done(tx);
+ return rows.sort((a,b)=>a.createdAt.localeCompare(b.createdAt)).slice(0,Math.max(1,Math.min(limit,500)));
+};
+export const markChangesSynced:JournalStorage["markChangesSynced"]=async ids=>{
+ if(!ids.length)return;const db=await database(),tx=db.transaction(["trades","outbox"],"readwrite"),trades=tx.objectStore("trades"),outbox=tx.objectStore("outbox");
+ for(const id of ids){const req=outbox.get(id);req.onsuccess=()=>{
+  const event=req.result as PendingChange|undefined;if(!event)return;
+  if(event.operation==="trade.upsert"){const r=trades.get(event.entityId);r.onsuccess=()=>{const t=r.result as JournalTrade|undefined;if(t)trades.put({...t,syncState:"synced"});};}
+  outbox.delete(id);
+ };}
+ await done(tx);
+};
