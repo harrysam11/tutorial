@@ -25,18 +25,20 @@ type BackupEnvelope = {
 
 function validateTrades(value: unknown): JournalTrade[] {
   if (!Array.isArray(value) || value.length > MAX_TRADES) throw new Error("Backup trade list is invalid or too large.");
+  const seenIds = new Set<string>();
   return value.map((item, index) => {
     if (!item || typeof item !== "object") throw new Error(`Invalid trade at row ${index + 1}.`);
     const row = item as Record<string, unknown>;
-    const decimal = (field: unknown) => typeof field === "string" && /^\d+(\.\d+)?$/.test(field);
-    if (typeof row.id !== "string" || !row.id || row.id.length > 200 ||
-        typeof row.symbol !== "string" || !/^[A-Z0-9._/-]{1,32}$/.test(row.symbol) ||
+    const decimal = (field: unknown) => typeof field === "string" && /^(?=.*[1-9])\\d+(\\.\\d+)?$/.test(field);
+    if (typeof row.id !== "string" || !row.id || row.id.length > 200 || seenIds.has(row.id) ||
+        typeof row.symbol !== "string" || !/^[A-Z0-9._:/ -]{1,32}$/.test(row.symbol) ||
         (row.side !== "Long" && row.side !== "Short") ||
         !decimal(row.entry) || !decimal(row.quantity) ||
         (row.exit !== "" && !decimal(row.exit)) ||
         typeof row.createdAt !== "string" || !Number.isFinite(Date.parse(row.createdAt))) {
-      throw new Error(`Invalid trade data at row ${index + 1}; import was stopped.`);
+      throw new Error(`Invalid or duplicate trade data at row ${index + 1}; import was stopped.`);
     }
+    seenIds.add(row.id);
     return {
       id: row.id, symbol: row.symbol, side: row.side as Side,
       entry: row.entry, exit: row.exit as string, quantity: row.quantity,

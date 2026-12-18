@@ -14,3 +14,7 @@ A durable outbox is stored beside local trades. It is queued only; no cloud tran
 
 ## Browser data safety
 Web must be opened online once to install the service worker. Private browsing, storage eviction, clearing site data, or uninstalling browser data can remove local records. Export encrypted backups regularly until cloud sync and recovery are available.
+
+
+## Local database encryption boundary
+The encrypted backup protects exported backup content. The current SQLite and IndexedDB working databases are not separately encrypted at rest by this implementation; they rely on operating-system/browser profile protections. Use a device screen lock, do not use shared browser profiles, and keep encrypted backups. Database-level encryption and key lifecycle are a separate hardening task before storing highly sensitive financial records on shared or unmanaged devices.

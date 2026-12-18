@@ -7,6 +7,8 @@ import { loadTrades, saveTrade, deleteTrade, mergeTrades } from "./src/storage";
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import type { JournalTrade, Side } from "./src/storage.types";
 
+function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
+
 function Field(props: {
   label: string; value: string; onChangeText: (value: string) => void;
   placeholder: string; keyboardType?: "default" | "decimal-pad"; secureTextEntry?: boolean;
@@ -17,7 +19,7 @@ function Field(props: {
       <TextInput accessibilityLabel={props.label} value={props.value}
         onChangeText={props.onChangeText} placeholder={props.placeholder}
         placeholderTextColor="#7f8a9b" keyboardType={props.keyboardType ?? "default"}
-        autoCapitalize="characters" secureTextEntry={props.secureTextEntry}
+        autoCapitalize={props.secureTextEntry ? "none" : "characters"} secureTextEntry={props.secureTextEntry}
         style={styles.input} />
     </View>
   );
@@ -72,8 +74,8 @@ export default function App() {
       setMessage("Enter a symbol, entry price and quantity. Exit price is optional.");
       return;
     }
-    if (!/^\d+(\.\d+)?$/.test(entry.trim()) || !/^\d+(\.\d+)?$/.test(quantity.trim()) ||
-        (exit.trim() && !/^\d+(\.\d+)?$/.test(exit.trim()))) {
+    if (!isPositiveDecimal(entry.trim()) || !isPositiveDecimal(quantity.trim()) ||
+        (exit.trim() && !isPositiveDecimal(exit.trim()))) {
       setMessage("Prices and quantity must be valid positive decimal values.");
       return;
     }
@@ -230,7 +232,7 @@ export default function App() {
           <Pressable accessibilityRole="button" disabled={backupBusy || !restoreText.trim()} onPress={importBackup} style={[styles.secondaryButton, (backupBusy || !restoreText.trim()) && styles.disabledButton]}>
             <Text style={styles.secondaryButtonText}>Verify and restore backup</Text>
           </Pressable>
-          <Text style={styles.backupWarning}>Your passphrase is never stored or sent. If you lose it, this backup cannot be decrypted. Keep a separate copy of the passphrase.</Text>
+          <Text style={styles.backupWarning}>The backup is encrypted; the live local database is not separately encrypted at rest and relies on device/browser storage protections. Your passphrase is never stored or sent. If you lose it, this backup cannot be decrypted. Keep a separate copy of the passphrase.</Text>
         </View>
         <Text style={styles.footer}>SamFXBook 2.0 · Offline-first journal · No trade execution</Text>
         <Text style={styles.disclaimer}>Your journal is saved locally. {pendingTrades} entr{pendingTrades === 1 ? "y is" : "ies are"} waiting for cloud sync. Cloud synchronization is not enabled yet.</Text>
