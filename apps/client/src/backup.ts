@@ -29,7 +29,7 @@ function validateTrades(value: unknown): JournalTrade[] {
   return value.map((item, index) => {
     if (!item || typeof item !== "object") throw new Error(`Invalid trade at row ${index + 1}.`);
     const row = item as Record<string, unknown>;
-    const decimal = (field: unknown) => typeof field === "string" && /^(?=.*[1-9])\\d+(\\.\\d+)?$/.test(field);
+    const decimal = (field: unknown): field is string => typeof field === "string" && /^(?=.*[1-9])\d+(\.\d+)?$/.test(field);
     if (typeof row.id !== "string" || !row.id || row.id.length > 200 || seenIds.has(row.id) ||
         typeof row.symbol !== "string" || !/^[A-Z0-9._:/ -]{1,32}$/.test(row.symbol) ||
         (row.side !== "Long" && row.side !== "Short") ||
