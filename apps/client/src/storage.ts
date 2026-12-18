@@ -1,0 +1,1 @@
+export { loadTrades, saveTrade, getPendingChanges, markChangesSynced } from "./storage.native";

@@ -13,9 +13,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.13.1
       - uses: dtolnay/rust-toolchain@stable
       - run: npm install
       - run: npm run typecheck
       - run: npm test
       - run: cargo test --manifest-path crates/finance-core/Cargo.toml
+      - run: npx expo-doctor
+        working-directory: apps/client

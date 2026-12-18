@@ -1,18 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
 } from "react-native";
-
-type Side = "Long" | "Short";
-type JournalTrade = {
-  id: string; symbol: string; side: Side; entry: string; exit: string;
-  quantity: string; status: "Draft";
-};
-
-const initialTrades: JournalTrade[] = [
-  { id: "sample-1", symbol: "XAUUSD", side: "Long", entry: "2650.00", exit: "2662.50", quantity: "0.10", status: "Draft" },
-  { id: "sample-2", symbol: "EURUSD", side: "Short", entry: "1.08200", exit: "1.07950", quantity: "0.20", status: "Draft" }
-];
+import { loadTrades, saveTrade } from "./src/storage";
+import type { JournalTrade, Side } from "./src/storage.types";
 
 function Field(props: {
   label: string; value: string; onChangeText: (value: string) => void;
@@ -30,16 +21,38 @@ function Field(props: {
 }
 
 export default function App() {
-  const [trades, setTrades] = useState(initialTrades);
+  const [trades, setTrades] = useState<JournalTrade[]>([]);
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [symbol, setSymbol] = useState("XAUUSD");
   const [side, setSide] = useState<Side>("Long");
   const [entry, setEntry] = useState("");
   const [exit, setExit] = useState("");
   const [quantity, setQuantity] = useState("");
   const [message, setMessage] = useState("");
-  const totalTrades = useMemo(() => trades.length, [trades]);
 
-  function addTrade() {
+  useEffect(() => {
+    let active = true;
+    loadTrades().then(rows => {
+      if (active) setTrades(rows);
+    }).catch(error => {
+      if (active) setMessage(error instanceof Error ? error.message : "Unable to load your local journal.");
+    }).finally(() => {
+      if (active) setReady(true);
+    });
+
+    if (Platform.OS === "web" && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/service-worker.js").catch(() => {
+        if (active) setMessage("Journal storage is available, but offline app-shell caching could not be registered. Open this app online once and check hosting service-worker support.");
+      });
+    }
+    return () => { active = false; };
+  }, []);
+
+  const totalTrades = useMemo(() => trades.length, [trades]);
+  const pendingTrades = useMemo(() => trades.filter(trade => trade.syncState === "pending").length, [trades]);
+
+  async function addTrade() {
     const cleanSymbol = symbol.trim().toUpperCase();
     if (!cleanSymbol || !entry.trim() || !quantity.trim()) {
       setMessage("Enter a symbol, entry price and quantity. Exit price is optional.");
@@ -53,25 +66,36 @@ export default function App() {
       setMessage("Exit price must be a valid decimal value.");
       return;
     }
-    setTrades(current => [{
-      id: "local-" + Date.now(), symbol: cleanSymbol, side, entry: entry.trim(),
-      exit: exit.trim() || "—", quantity: quantity.trim(), status: "Draft"
-    }, ...current]);
-    setEntry(""); setExit(""); setQuantity("");
-    setMessage("Draft added to this session. Persistent offline storage is the next implementation step.");
+    const trade: JournalTrade = {
+      id: "trade-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+      symbol: cleanSymbol,
+      side,
+      entry: entry.trim(),
+      exit: exit.trim() || "",
+      quantity: quantity.trim(),
+      createdAt: new Date().toISOString(),
+      syncState: "pending"
+    };
+    setSaving(true);
+    try {
+      await saveTrade(trade);
+      setTrades(current => [trade, ...current]);
+      setEntry(""); setExit(""); setQuantity("");
+      setMessage("Saved on this device. It will remain available offline; cloud sync will send it when connected.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save this entry locally. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.eyebrow}>TRADING JOURNAL & ANALYTICS</Text>
-            <Text style={styles.brand}>SamFXBook</Text>
-          </View>
-          <View style={styles.localBadge}><Text style={styles.localBadgeText}>LOCAL PREVIEW</Text></View>
+          <View><Text style={styles.eyebrow}>TRADING JOURNAL & ANALYTICS</Text><Text style={styles.brand}>SamFXBook</Text></View>
+          <View style={styles.localBadge}><Text style={styles.localBadgeText}>OFFLINE READY</Text></View>
         </View>
-
         <View style={styles.hero}>
           <Text style={styles.heroEyebrow}>YOUR TRADING WORKSPACE</Text>
           <Text style={styles.heroTitle}>Trade with clarity.</Text>
@@ -82,10 +106,7 @@ export default function App() {
             <View style={styles.metric}><Text style={styles.metricValue}>—</Text><Text style={styles.metricLabel}>Win rate</Text></View>
           </View>
         </View>
-
-        <View style={styles.sectionHeading}>
-          <View><Text style={styles.sectionTitle}>Quick journal</Text><Text style={styles.sectionSubtitle}>Capture a trade without leaving the dashboard.</Text></View>
-        </View>
+        <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Quick journal</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
         <View style={styles.panel}>
           <Field label="Instrument" value={symbol} onChangeText={setSymbol} placeholder="e.g. XAUUSD" />
           <Text style={styles.label}>Direction</Text>
@@ -101,26 +122,28 @@ export default function App() {
             <View style={styles.column}><Field label="Exit price (optional)" value={exit} onChangeText={setExit} placeholder="Open trade" keyboardType="decimal-pad" /></View>
           </View>
           <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="e.g. 0.10" keyboardType="decimal-pad" />
-          <Pressable accessibilityRole="button" onPress={addTrade} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Add journal entry</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={!ready || saving} onPress={addTrade} style={[styles.primaryButton, (!ready || saving) && styles.disabledButton]}>
+            <Text style={styles.primaryButtonText}>{!ready ? "Loading local journal…" : saving ? "Saving…" : "Save journal entry"}</Text>
+          </Pressable>
           {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         </View>
-
         <View style={styles.sectionHeading}>
-          <View><Text style={styles.sectionTitle}>Recent journal</Text><Text style={styles.sectionSubtitle}>A clean record of your trading activity.</Text></View>
+          <View><Text style={styles.sectionTitle}>Recent journal</Text><Text style={styles.sectionSubtitle}>Stored locally, including while offline.</Text></View>
           <Text style={styles.count}>{totalTrades} entries</Text>
         </View>
         <View style={styles.panel}>
-          {trades.map((trade, index) => (
-            <View key={trade.id} style={[styles.tradeRow, index > 0 && styles.tradeBorder]}>
-              <View style={styles.tradeMain}><Text style={styles.tradeSymbol}>{trade.symbol}</Text><Text style={styles.tradeMeta}>{trade.side} · Qty {trade.quantity}</Text></View>
-              <View style={styles.tradePrices}><Text style={styles.tradePrice}>{trade.entry} → {trade.exit}</Text><Text style={styles.draftLabel}>UNSYNCED DRAFT</Text></View>
-            </View>
-          ))}
+          {!ready ? <Text style={styles.empty}>Loading saved entries…</Text> : trades.length === 0 ? <Text style={styles.empty}>No trades yet. Your first entry will be saved on this device.</Text> :
+            trades.map((trade, index) => (
+              <View key={trade.id} style={[styles.tradeRow, index > 0 && styles.tradeBorder]}>
+                <View style={styles.tradeMain}><Text style={styles.tradeSymbol}>{trade.symbol}</Text><Text style={styles.tradeMeta}>{trade.side} · Qty {trade.quantity}</Text></View>
+                <View style={styles.tradePrices}><Text style={styles.tradePrice}>{trade.entry} → {trade.exit || "Open"}</Text><Text style={styles.draftLabel}>{trade.syncState === "synced" ? "SYNCED" : "SAVED ON DEVICE"}</Text></View>
+              </View>
+            ))
+          }
         </View>
-
-        <Text style={styles.footer}>SamFXBook 2.0 · Journal first · No trade execution</Text>
-        <Text style={styles.disclaimer}>Preview only: entries currently live in memory for this session. No account, cloud database, or production data has been connected.</Text>
-        {Platform.OS === "web" ? <Text style={styles.webHint}>Responsive web + Android foundation</Text> : null}
+        <Text style={styles.footer}>SamFXBook 2.0 · Offline-first journal · No trade execution</Text>
+        <Text style={styles.disclaimer}>Your journal is saved locally. {pendingTrades} entr{pendingTrades === 1 ? "y is" : "ies are"} waiting for cloud sync. Sync will be enabled after secure Supabase setup.</Text>
+        {Platform.OS === "web" ? <Text style={styles.webHint}>Web offline support requires one successful online visit and browser storage enabled.</Text> : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -158,8 +181,10 @@ const styles = StyleSheet.create({
   twoColumns: { flexDirection: "row", gap: 12 },
   column: { flex: 1 },
   primaryButton: { backgroundColor: "#3b91d1", borderRadius: 10, alignItems: "center", paddingVertical: 13, marginTop: 3 },
+  disabledButton: { opacity: 0.55 },
   primaryButtonText: { color: "#ffffff", fontWeight: "800", fontSize: 13 },
   message: { color: "#9fc9e9", fontSize: 11, lineHeight: 16, marginTop: 11 },
+  empty: { color: "#91a3b9", fontSize: 12, lineHeight: 18, paddingVertical: 8 },
   tradeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 14, gap: 10 },
   tradeBorder: { borderTopWidth: 1, borderTopColor: "#26384e" },
   tradeMain: { flex: 1 },
