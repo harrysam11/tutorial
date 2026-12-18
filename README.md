@@ -17,10 +17,13 @@ A multi-user trading journal and analytics platform for manual traders. Independ
 - [x] Durable outbox for trade upserts and deletes.
 - [x] Local editing and deletion.
 - [x] Encrypted backup/restore: AES-256-GCM + PBKDF2-SHA256.
+- [x] Sync engine contract: immutable event IDs, explicit acknowledgements, and conflict-preserving queue behavior.
+- [x] Supabase workspace/RLS schema draft (review-only; not applied).
 - [x] Web service-worker app-shell cache (requires first online visit).
 - [ ] Verified Android/web builds and offline device/browser tests.
 - [ ] Rust bindings and cross-language parity tests.
-- [ ] Supabase schema, Auth, RLS, sync transport, and conflict resolution.
+- [ ] Restore access to the intended Supabase project; review schema draft against its real migrations.
+- [ ] Supabase Auth, RLS verification, idempotent batch RPC, sync transport, and conflict-resolution UI.
 - [ ] Full lifecycle, accounts, imports, analytics, and reporting.
 
 ## Safety

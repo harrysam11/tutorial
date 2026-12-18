@@ -1,5 +1,6 @@
 import type { JournalStorage, JournalTrade, PendingChange } from "./storage.types";
 const NAME="samfxbook-local"; const VERSION=2; let dbPromise:Promise<IDBDatabase>|undefined;
+function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
 function database():Promise<IDBDatabase>{
  if(typeof indexedDB==="undefined")return Promise.reject(new Error("IndexedDB is unavailable in this browser."));
  if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
@@ -27,13 +28,13 @@ export const loadTrades:JournalStorage["loadTrades"]=async()=>{
 export const saveTrade:JournalStorage["saveTrade"]=async trade=>{
  const db=await database(),local={...trade,syncState:"pending" as const},tx=db.transaction(["trades","outbox"],"readwrite");
  tx.objectStore("trades").put(local);
- replaceOutbox(tx.objectStore("outbox"),local.id,{id:"outbox-"+local.id,entityId:local.id,operation:"trade.upsert",payload:JSON.stringify(local),createdAt:new Date().toISOString()});
+ replaceOutbox(tx.objectStore("outbox"),local.id,{id:newOutboxId(),entityId:local.id,operation:"trade.upsert",payload:JSON.stringify(local),createdAt:new Date().toISOString()});
  await done(tx);
 };
 export const deleteTrade:JournalStorage["deleteTrade"]=async id=>{
  const db=await database(),tx=db.transaction(["trades","outbox"],"readwrite");
  tx.objectStore("trades").delete(id);
- replaceOutbox(tx.objectStore("outbox"),id,{id:"outbox-delete-"+id,entityId:id,operation:"trade.delete",payload:JSON.stringify({id}),createdAt:new Date().toISOString()});
+ replaceOutbox(tx.objectStore("outbox"),id,{id:newOutboxId(),entityId:id,operation:"trade.delete",payload:JSON.stringify({id}),createdAt:new Date().toISOString()});
  await done(tx);
 };
 export const mergeTrades:JournalStorage["mergeTrades"]=async trades=>{
@@ -49,7 +50,7 @@ export const mergeTrades:JournalStorage["mergeTrades"]=async trades=>{
     return;
    }
    const local={...trade,syncState:"pending" as const};store.add(local);
-   outbox.put({id:"outbox-"+local.id,entityId:local.id,operation:"trade.upsert",payload:JSON.stringify(local),createdAt:new Date().toISOString()} satisfies PendingChange);
+   outbox.put({id:newOutboxId(),entityId:local.id,operation:"trade.upsert",payload:JSON.stringify(local),createdAt:new Date().toISOString()} satisfies PendingChange);
    imported++;
   };
  }

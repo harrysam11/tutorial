@@ -1,4 +1,5 @@
 import * as SQLite from "expo-sqlite";
+import { randomUUID } from "expo-crypto";
 import type { JournalStorage, JournalTrade, PendingChange } from "./storage.types";
 const DATABASE_NAME = "samfxbook-local.db";
 let databasePromise: ReturnType<typeof SQLite.openDatabaseAsync> | undefined;
