@@ -59,7 +59,7 @@ pub fn calculate_linear_trade_pnl(input: &LinearTradeInput<'_>) -> Result<TradeP
         .ok_or("arithmetic_overflow")?;
     let gross = match input.side {
         Side::Long => gross_abs,
-        Side::Short => gross_abs.checked_neg().ok_or("arithmetic_overflow")?,
+        Side::Short => Decimal::ZERO.checked_sub(gross_abs).ok_or("arithmetic_overflow")?,
     };
 
     let entry_fees = parse_non_negative(input.entry_fees, "entry_fees")?;
