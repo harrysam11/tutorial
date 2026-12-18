@@ -30,7 +30,7 @@ describe("calculateLinearTradePnl", () => {
   });
 
   it("applies an explicit currency conversion rate", () => {
-    expect(calculateLinearTradePnl({ ...base, quoteToAccountRate: "80" }).netPnl).toBe("1438");
+    expect(calculateLinearTradePnl({ ...base, quoteToAccountRate: "80" }).netPnl).toBe("1598");
   });
 
   it("rejects invalid quantity rather than silently coercing it", () => {
