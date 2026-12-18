@@ -1,0 +1,15 @@
+{
+  "name": "samfxbook",
+  "version": "2.0.0",
+  "private": true,
+  "description": "SamFXBook 2.0 trading journal and analytics platform",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}
