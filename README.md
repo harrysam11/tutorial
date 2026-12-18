@@ -68,7 +68,7 @@ The backend is the synchronization authority. Offline clients write to durable o
 
 ## Current status
 
-This repository is the new working home for SamFXBook 2.0. The repository was empty at initial inspection. This commit establishes the product baseline only; it does not claim that the application, database migrations, security policies, or deployment are implemented.
+The repository was empty at initial inspection and is now the working home for SamFXBook 2.0. The `feat/samfxbook-foundation` branch contains the initial TypeScript domain package, decimal-based linear P&L adapter, ledger contracts, financial-model and data-model documentation, recovery inventory, and CI workflow. A draft pull request is open for review. The application UI, full asset-class adapters, database migrations, RLS policies, offline clients, integrations, and deployment are not yet implemented. CI has not reported a run, and tests have not yet been executed in this environment.
 
 ## Working rules
 
