@@ -25,7 +25,7 @@ export const saveTrade: JournalStorage["saveTrade"] = async trade => {
   await db.withTransactionAsync(async()=>{
     await db.runAsync("INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'pending') ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,created_at=excluded.created_at,sync_state='pending'",local.id,payload,local.createdAt);
     await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",local.id);
-    await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+local.id,local.id,payload,new Date().toISOString());
+    await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),local.id,payload,new Date().toISOString());
   });
 };
 export const deleteTrade: JournalStorage["deleteTrade"] = async id => {
@@ -33,7 +33,7 @@ export const deleteTrade: JournalStorage["deleteTrade"] = async id => {
   await db.withTransactionAsync(async()=>{
     await db.runAsync("DELETE FROM journal_trades WHERE id=?",id);
     await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",id);
-    await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.delete',?,?)","outbox-delete-"+id,id,JSON.stringify({id}),now);
+    await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.delete',?,?)","outbox-"+randomUUID(),id,JSON.stringify({id}),now);
   });
 };
 export const mergeTrades: JournalStorage["mergeTrades"] = async trades => {
@@ -49,7 +49,7 @@ export const mergeTrades: JournalStorage["mergeTrades"] = async trades => {
       }
       const local={...trade,syncState:"pending" as const}; const payload=JSON.stringify(local);
       await db.runAsync("INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'pending')",local.id,payload,local.createdAt);
-      await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+local.id,local.id,payload,new Date().toISOString());
+      await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),local.id,payload,new Date().toISOString());
       imported++;
     }
   });
