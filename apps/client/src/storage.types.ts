@@ -21,7 +21,7 @@ export type LegacyTradeMapping = {
 };
 
 export type RemoteJournalTrade = {
-  id: string; workspace_id: string; account_id: string; instrument_id: string;
+  id: string; symbol: string; workspace_id: string; account_id: string; instrument_id: string;
   side: "long" | "short"; status: "open" | "closed" | "cancelled";
   opened_at: string; closed_at: string | null; entry_price: string | number;
   exit_price: string | number | null; quantity: string | number; version: number;

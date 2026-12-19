@@ -96,7 +96,7 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
     get.onsuccess=()=>{
      const previous=get.result as JournalTrade|undefined;
      const local:JournalTrade={
-      id:remote.id,symbol:previous?.symbol??remote.id,
+      id:remote.id,symbol:previous?.symbol??remote.symbol,
       side:remote.side==="long"?"Long":"Short",
       entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),
       quantity:String(remote.quantity),createdAt:remote.opened_at,syncState:"synced"

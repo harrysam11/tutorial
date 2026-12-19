@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { JournalTrade, LegacyTradeMapping } from "./storage.types";
 import { getLegacyTradeMappings, saveLegacyTradeMapping, getPendingChanges } from "./storage";
-import { createSupabaseTransport } from "./sync.supabase";
+import { createSupabaseTransport, pullSupabaseTrades } from "./sync.supabase";
 import { syncPendingChanges } from "./sync.engine";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,7 +52,8 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
         {getPendingChanges,markChangesSynced:(await import("./storage")).markChangesSynced},
         createSupabaseTransport(workspaceId)
       );
-      setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; remaining "+result.remaining+".");
+      const pulled=await pullSupabaseTrades(workspaceId);
+      setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; pulled/updated "+pulled.applied+"; protected local conflicts "+pulled.conflicts.length+".");
     }catch(error){setNotice(error instanceof Error?error.message:"Cloud sync failed. Local entries remain saved.");}
     finally{setBusy(false);}
   }

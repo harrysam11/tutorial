@@ -102,12 +102,13 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
         conflicts.push(remote.id);
         continue;
       }
+      const previous = await db.getFirstAsync<{payload:string}>("SELECT payload FROM journal_trades WHERE id=?",remote.id);
       if (remote.deleted_at) {
         await db.runAsync("DELETE FROM journal_trades WHERE id = ?", remote.id);
       } else {
         const local: JournalTrade = {
           id: remote.id,
-          symbol: (await db.getFirstAsync<{symbol:string}>("SELECT json_extract(payload,'$.symbol') AS symbol FROM journal_trades WHERE id=?",remote.id))?.symbol ?? remote.id,
+          symbol: previous ? (JSON.parse(previous.payload) as JournalTrade).symbol : remote.symbol,
           side: remote.side === "long" ? "Long" : "Short",
           entry: String(remote.entry_price),
           exit: remote.exit_price === null ? "" : String(remote.exit_price),
@@ -115,11 +116,6 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
           createdAt: remote.opened_at,
           syncState: "synced"
         };
-        const previous = await db.getFirstAsync<{payload:string}>("SELECT payload FROM journal_trades WHERE id=?",remote.id);
-        if (previous) {
-          const old = JSON.parse(previous.payload) as JournalTrade;
-          local.symbol = old.symbol;
-        }
         await db.runAsync(
           "INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,created_at=excluded.created_at,sync_state='synced'",
           local.id, JSON.stringify(local), local.createdAt

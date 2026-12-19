@@ -96,3 +96,31 @@ export function createSupabaseTransport(workspaceId: string): SyncTransport {
     }
   };
 }
+
+export async function pullSupabaseTrades(workspaceId: string) {
+  if (!UUID.test(workspaceId)) throw new Error("Select a valid workspace before pulling.");
+  const { data, error } = await getSupabase()
+    .from("journal_trades")
+    .select("id,workspace_id,account_id,instrument_id,side,status,opened_at,closed_at,entry_price,exit_price,quantity,version,deleted_at,instruments(symbol)")
+    .eq("workspace_id", workspaceId);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as Array<Record<string, unknown> & { instruments?: { symbol?: string } | null }>;
+  const remote = rows.map(row => ({
+    id: String(row.id),
+    symbol: row.instruments?.symbol ?? String(row.id),
+    workspace_id: String(row.workspace_id),
+    account_id: String(row.account_id),
+    instrument_id: String(row.instrument_id),
+    side: row.side as "long" | "short",
+    status: row.status as "open" | "closed" | "cancelled",
+    opened_at: String(row.opened_at),
+    closed_at: row.closed_at === null ? null : String(row.closed_at),
+    entry_price: row.entry_price as string | number,
+    exit_price: row.exit_price === null ? null : row.exit_price as string | number,
+    quantity: row.quantity as string | number,
+    version: Number(row.version),
+    deleted_at: row.deleted_at === null ? null : String(row.deleted_at)
+  }));
+  const { mergeRemoteTrades } = await import("./storage");
+  return mergeRemoteTrades(remote);
+}
