@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
 import { createPersonalWorkspace, currentSession, getSupabase, onSessionChange, signInWithPassword, signOut } from "./supabase";
 
 type WorkspaceOption = { id: string; name: string };
+const ACTIVE_WORKSPACE_KEY = "samfxbook.active-workspace:";
 
 async function loadUserWorkspaces(userId: string): Promise<WorkspaceOption[]> {
   const supabase = getSupabase();
@@ -16,6 +18,16 @@ async function loadUserWorkspaces(userId: string): Promise<WorkspaceOption[]> {
   if (error) throw new Error(error.message);
   return (data ?? []).map((row: { id: string; name: string }) => ({ id: row.id, name: row.name }))
     .sort((a: WorkspaceOption, b: WorkspaceOption) => a.name.localeCompare(b.name));
+}
+
+async function chooseWorkspace(userId: string, rows: WorkspaceOption[]): Promise<string | null> {
+  try {
+    const saved = await AsyncStorage.getItem(ACTIVE_WORKSPACE_KEY + userId);
+    if (saved && rows.some(row => row.id === saved)) return saved;
+  } catch {
+    // Workspace selection remains usable when optional preference storage is unavailable.
+  }
+  return rows[0]?.id ?? null;
 }
 
 export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (workspaceId: string | null) => void }) {
@@ -35,10 +47,8 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
       setWorkspaces([]);setWorkspaceId(null);onWorkspaceReady?.(null);return;
     }
     const rows=await loadUserWorkspaces(value.user.id);
-    setWorkspaces(rows);
-    const selected=rows.find(row=>row.id===workspaceId)?.id ?? rows[0]?.id ?? null;
-    setWorkspaceId(selected);
-    onWorkspaceReady?.(selected);
+    const selected=await chooseWorkspace(value.user.id,rows);
+    setWorkspaces(rows);setWorkspaceId(selected);onWorkspaceReady?.(selected);
   }
 
   useEffect(()=>{
@@ -49,10 +59,9 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
         setSession(value);
         if(!value){setWorkspaces([]);setWorkspaceId(null);onWorkspaceReady?.(null);return;}
         const rows=await loadUserWorkspaces(value.user.id);
+        const selected=await chooseWorkspace(value.user.id,rows);
         if(!alive)return;
-        setWorkspaces(rows);
-        const selected=rows.find(row=>row.id===workspaceId)?.id ?? rows[0]?.id ?? null;
-        setWorkspaceId(selected);onWorkspaceReady?.(selected);
+        setWorkspaces(rows);setWorkspaceId(selected);onWorkspaceReady?.(selected);
       }catch(error){if(alive)setNotice(error instanceof Error?error.message:"Unable to load workspaces.");}
     };
     try{
@@ -80,7 +89,11 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
       <Text style={{color:"#b8c5d5",fontSize:11,fontWeight:"700",marginTop:13,marginBottom:7}}>Select active workspace</Text>
       {workspaces.length===0 ? <Text style={{color:"#e7bd7b",fontSize:11}}>No workspace yet. Create one below.</Text> : workspaces.map(row=>
         <Pressable key={row.id} accessibilityRole="button" accessibilityState={{selected:workspaceId===row.id}}
-          onPress={()=>{setWorkspaceId(row.id);onWorkspaceReady?.(row.id);setNotice("Active workspace changed to "+row.name+".");}}
+          onPress={()=>{
+            setWorkspaceId(row.id);onWorkspaceReady?.(row.id);setNotice("Active workspace changed to "+row.name+".");
+            void AsyncStorage.setItem(ACTIVE_WORKSPACE_KEY + session.user.id,row.id)
+              .catch(()=>setNotice("Workspace changed for this session, but the preference could not be saved on this device."));
+          }}
           style={{backgroundColor:workspaceId===row.id?"#23476a":"#0b1524",borderWidth:1,borderColor:workspaceId===row.id?"#5797c8":"#2b405a",borderRadius:9,padding:11,marginTop:6}}>
           <Text style={{color:"#f4f7fb",fontWeight:"700",fontSize:12}}>{workspaceId===row.id?"✓ ":""}{row.name}</Text>
           <Text selectable style={{color:"#8fa7c1",fontSize:9,marginTop:3}}>{row.id}</Text>
@@ -91,6 +104,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
         const id=await createPersonalWorkspace(workspaceName);
         const rows=await loadUserWorkspaces(session.user.id);
         setWorkspaces(rows);setWorkspaceId(id);onWorkspaceReady?.(id);
+        await AsyncStorage.setItem(ACTIVE_WORKSPACE_KEY + session.user.id,id).catch(()=>undefined);
         setWorkspaceName("My Workspace");setNotice("Workspace created and selected.");
       })} style={{backgroundColor:"#23476a",padding:12,borderRadius:9,alignItems:"center",marginTop:9,opacity:busy||!workspaceName.trim()?0.55:1}}>
         <Text style={{color:"#e5f3ff",fontWeight:"800",fontSize:12}}>{busy?"Please wait…":"Create another workspace"}</Text>
