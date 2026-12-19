@@ -25,7 +25,21 @@ describe("encrypted local backups", () => {
     const backup = await createEncryptedBackup(trades, "correct horse battery staple");
     await expect(openEncryptedBackup(backup, "wrong passphrase")).rejects.toThrow("Could not decrypt");
   });
+  it("rejects tampered ciphertext", async () => {
+    const backup = JSON.parse(await createEncryptedBackup(trades, "correct horse battery staple")) as { ciphertext: string };
+    const last = backup.ciphertext.at(-1);
+    backup.ciphertext = backup.ciphertext.slice(0, -1) + (last === "0" ? "1" : "0");
+    await expect(openEncryptedBackup(JSON.stringify(backup), "correct horse battery staple")).rejects.toThrow("Could not decrypt");
+  });
   it("rejects malformed backup data", async () => {
     await expect(openEncryptedBackup("{}", "anything")).rejects.toThrow("Unsupported or invalid backup");
+  });
+  it("rejects invalid trade data before exporting", async () => {
+    const invalid = [{ ...trades[0], quantity: "0" }];
+    await expect(createEncryptedBackup(invalid, "correct horse battery staple")).rejects.toThrow("Invalid or duplicate trade data");
+  });
+  it("rejects duplicate IDs before exporting", async () => {
+    await expect(createEncryptedBackup([trades[0], { ...trades[0] }], "correct horse battery staple"))
+      .rejects.toThrow("Invalid or duplicate trade data");
   });
 });
