@@ -26,6 +26,9 @@ describe("remote trade merge validation", () => {
     expect(remoteTradeConflictReason({ ...row, status: "cancelled" })).toBe("unsupported_cancelled_trade");
     expect(remoteTradeConflictReason({ ...row, symbol: "" })).toBe("missing_instrument_symbol");
   });
+  it("allows deletion tombstones without requiring financial values", () => {
+    expect(remoteTradeConflictReason({ ...row, deleted_at: "2026-12-19T00:00:00Z", entry_price: null, quantity: null, symbol: "" })).toBeNull();
+  });
   it("rejects non-positive or non-finite financial values", () => {
     expect(remoteTradeConflictReason({ ...row, entry_price: "0" })).toBe("missing_or_invalid_entry_price");
     expect(remoteTradeConflictReason({ ...row, quantity: "NaN" })).toBe("missing_or_invalid_quantity");

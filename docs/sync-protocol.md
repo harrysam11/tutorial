@@ -64,3 +64,15 @@ The RPC returns `accepted` with the new version or `conflict` with the current s
 - The instrument adapter is marked manual-only until a verified instrument specification exists.
 - No broker credentials, signing keys, order placement, custody or withdrawals are part of this system.
 - P&L calculation remains restricted to explicitly configured calculation adapters.
+
+
+## Explicit conflict resolution
+
+Version conflicts are surfaced with the local pending event and a freshly fetched server snapshot. No side is selected automatically.
+
+- **Keep local & retry** fetches the latest server version, updates the local workspace/account/instrument mapping to the server-owned references, creates a fresh outbox event UUID (the previous conflict receipt is immutable), and retries the local journal values against the new expected version. A server deletion tombstone cannot be overwritten through this action.
+- **Use server copy** requires a second confirmation, removes pending outbox events for that trade, and atomically applies the supported remote record and mapping locally. A server deletion tombstone removes the local row and pending event while retaining its version mapping.
+- Unsupported remote records remain blocked from acceptance. Missing/invalid entry price or quantity and unsupported closed/cancelled states are not converted into fabricated values.
+- If a remote record changes again during the retry, the conflict remains visible and must be reviewed again.
+
+The local and remote resolution operations are implemented in both IndexedDB and SQLite storage adapters. Device-level integration tests and multi-user authenticated tests remain release requirements.

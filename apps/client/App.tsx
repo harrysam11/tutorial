@@ -240,7 +240,7 @@ export default function App() {
           <Text style={styles.backupWarning}>The backup is encrypted; the live local database is not separately encrypted at rest and relies on device/browser storage protections. Your passphrase is never stored or sent. If you lose it, this backup cannot be decrypted. Keep a separate copy of the passphrase.</Text>
         </View>
         <Text style={styles.footer}>SamFXBook 2.0 · Offline-first journal · No trade execution</Text>
-        <Text style={styles.disclaimer}>Your journal is saved locally. {pendingTrades} entr{pendingTrades === 1 ? "y is" : "ies are"} waiting for cloud sync. Cloud synchronization is not enabled yet.</Text>
+        <Text style={styles.disclaimer}>Your journal is saved locally. {pendingTrades} entr{pendingTrades === 1 ? "y is" : "ies are"} waiting for cloud sync. Cloud sync is optional; sign in and map trades to a workspace to enable it.</Text>
         {Platform.OS === "web" ? <Text style={styles.webHint}>Web offline support requires one successful online visit and browser storage enabled. Do not clear site data before exporting a backup.</Text> : null}
       </ScrollView>
     </SafeAreaView>

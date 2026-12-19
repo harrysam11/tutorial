@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { JournalTrade, LegacyTradeMapping, RemoteJournalTrade } from "./storage.types";
-import { getLegacyTradeMappings, saveLegacyTradeMapping, getPendingChanges, rebasePendingTrade, resolveRemoteTrade, loadTrades } from "./storage";
+import { getLegacyTradeMappings, saveLegacyTradeMapping, getPendingChanges, rebasePendingTrade, resolveRemoteTrade } from "./storage";
 import { createSupabaseTransport, pullSupabaseTrades, fetchSupabaseTrade } from "./sync.supabase";
 import { syncPendingChanges } from "./sync.engine";
 import { getSupabase } from "./supabase";
@@ -137,7 +137,7 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
         createSupabaseTransport(workspaceId)
       );
       const latest=await fetchSupabaseTrade(workspaceId,item.entityId);
-      if(retry.conflicts.length){
+      if(retry.conflicts.some(conflict=>conflict.entityId===item.entityId)){
         setConflicts(old=>old.map(c=>c.entityId===item.entityId?{...c,remote:latest,serverVersion:latest?.version}:c));
         setNotice("The server changed again before the retry completed. Review the refreshed conflict and choose again.");
       }else{
