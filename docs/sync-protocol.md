@@ -14,6 +14,8 @@ The fourth migration adds nullable numeric `entry_price`, `exit_price`, and `qua
 
 Supabase security, performance and health checks currently report no warning findings. These platform checks do not replace authenticated integration tests.
 
+**Migration reproducibility note:** the live Supabase project records all four applied migration versions. The fourth migration is checked into this repository; the initial schema and RLS hardening migrations were applied directly and are not yet mirrored as standalone migration files here. The live database/migration history is authoritative for the current project until those first migrations are exported/reconstructed and reviewed. Do not attempt a fresh-project bootstrap from this repository alone yet.
+
 ## Client flow
 
 1. User signs in with Supabase Auth. The app uses only the publishable/anon key.
