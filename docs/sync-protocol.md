@@ -14,7 +14,7 @@ The fourth migration adds nullable numeric `entry_price`, `exit_price`, and `qua
 
 Supabase security, performance and health checks currently report no warning findings. These platform checks do not replace authenticated integration tests.
 
-**Migration reproducibility note:** the live Supabase project records all four applied migration versions. The fourth migration is checked into this repository; the initial schema and RLS hardening migrations were applied directly and are not yet mirrored as standalone migration files here. The live database/migration history is authoritative for the current project until those first migrations are exported/reconstructed and reviewed. Do not attempt a fresh-project bootstrap from this repository alone yet.
+**Migration reproducibility note:** all four versioned migration files are now present under `supabase/migrations/`. The first three were reconstructed from the live catalog and the previously retained RPC draft because their original SQL text was not preserved; they are marked in-file as reconstructed, not byte-for-byte originals. The fourth is the applied additive migration. These files reproduce the inspected live schema and policies, but a clean-project bootstrap has not yet been run against a disposable database, so treat that as a remaining release verification.
 
 ## Client flow
 
@@ -43,8 +43,8 @@ The RPC returns `accepted` with the new version or `conflict` with the current s
 - Unmapped local records are not uploaded.
 - Server-version conflicts remain in the local outbox.
 - Pull does not overwrite a local record while that entity has a pending outbox event.
-- Pull currently holds remote cancelled records, closed records without an exit price, and records whose instrument symbol cannot be resolved as conflicts.
-- The current UI reports conflict counts but does not yet provide a full compare/choose/resolve workflow.
+- Pull holds unsupported remote cancelled records, closed records without an exit price, incomplete financial values, and records whose instrument symbol cannot be resolved.
+- Version conflicts have explicit **Keep local & retry** and confirmed **Use server copy** actions. A deletion tombstone cannot be silently overwritten.
 - The simplified local model has no close timestamp, fees, partial fills, strategy/setup/notes, or full execution history. Those fields are not fabricated or silently derived.
 - Multiple workspace selection is not yet implemented; the app currently restores the first visible membership.
 
