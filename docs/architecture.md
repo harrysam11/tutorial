@@ -12,11 +12,11 @@ Android uses Expo SQLite. Web uses IndexedDB. Both persist journal entries, a du
 ## Cloud
 A dedicated Supabase project (`xurlvhuqthdyrkggotao`, Mumbai) is active. Auth sign-in, personal-workspace onboarding, manual account/instrument setup, version-aware outbox push and workspace-scoped pull are implemented. PostgreSQL schema, RLS policies and an idempotent authenticated sync RPC are applied. The client uses only the publishable/anon key. No service-role key is shipped in the app.
 
-Cloud sync is now available behind explicit mapping and user action, but has not been validated with provisioned authenticated test users or two-workspace integration tests. Explicit local-vs-server conflict resolution is implemented for both IndexedDB and SQLite. Multi-workspace selection, authenticated multi-user integration tests and production release verification remain pending. Private Storage and Edge Functions are not configured.
+Cloud sync is available behind explicit mapping and user action. The account panel loads workspace memberships and supports active workspace selection and additional personal workspace creation. Explicit local-vs-server conflict resolution is implemented for both IndexedDB and SQLite storage adapters. Authenticated multi-user integration, clean-project migration bootstrap, platform offline/reconnect tests and complete backup/restore verification remain pending. Private Storage and Edge Functions are not configured.
 
 ## Security and financial safety
 - Never bundle a Supabase service-role key in the app.
-- RLS and tenant-scoped constraints protect workspace data.
+- RLS and tenant-scoped constraints protect workspace data; verify this with disposable authenticated users before release.
 - Monetary values cross client/API boundaries as decimal strings and are stored as PostgreSQL NUMERIC.
 - Require explicit, versioned contract specifications and conversion provenance.
 - No order execution, broker credential collection, custody or withdrawals.
