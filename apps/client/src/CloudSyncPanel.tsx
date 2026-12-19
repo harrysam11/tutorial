@@ -108,14 +108,15 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
         {getPendingChanges,markChangesSynced:(await import("./storage")).markChangesSynced},
         createSupabaseTransport(workspaceId)
       );
-      const pulled=await pullSupabaseTrades(workspaceId);\n      const pulledExecutions=await pullSupabaseExecutions(workspaceId);
+      const pulled=await pullSupabaseTrades(workspaceId);
+      const pulledExecutions=await pullSupabaseExecutions(workspaceId);
       const versionConflicts=await Promise.all(result.conflicts.map(async conflict=>{
         if(conflict.reason!=="server_version_conflict")return {...conflict,remote:null};
         try{return {...conflict,remote:await fetchSupabaseTrade(workspaceId,conflict.entityId)};}
         catch{return {...conflict,remote:null};}
       }));
       setConflicts(versionConflicts);
-      setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; pulled/updated "+pulled.applied+"; protected local conflicts "+pulled.conflicts.length+". Review version conflicts below.");
+      setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; pulled/updated "+pulled.applied+"; protected local conflicts "+pulled.conflicts.length+"; executions pulled/updated "+pulledExecutions.applied+"; execution conflicts "+pulledExecutions.conflicts.length+". Review version conflicts below.");
     }catch(error){setNotice(error instanceof Error?error.message:"Cloud sync failed. Local entries remain saved.");}
     finally{setBusy(false);}
   }
