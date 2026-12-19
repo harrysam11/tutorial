@@ -11,8 +11,12 @@ async function database() {
       CREATE INDEX IF NOT EXISTS journal_trades_created_at ON journal_trades(created_at DESC);
       CREATE TABLE IF NOT EXISTS sync_outbox (id TEXT PRIMARY KEY NOT NULL, entity_id TEXT NOT NULL, operation TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS sync_outbox_created_at ON sync_outbox(created_at ASC);
-      CREATE TABLE IF NOT EXISTS legacy_trade_mappings (trade_id TEXT PRIMARY KEY NOT NULL, workspace_id TEXT NOT NULL, account_id TEXT NOT NULL, instrument_id TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS legacy_trade_mappings (trade_id TEXT PRIMARY KEY NOT NULL, workspace_id TEXT NOT NULL, account_id TEXT NOT NULL, instrument_id TEXT NOT NULL, updated_at TEXT NOT NULL, server_version INTEGER NOT NULL DEFAULT 0);
     `);
+    const mappingColumns = await db.getAllAsync<{name:string}>("PRAGMA table_info(legacy_trade_mappings)");
+    if (!mappingColumns.some(column => column.name === "server_version")) {
+      await db.execAsync("ALTER TABLE legacy_trade_mappings ADD COLUMN server_version INTEGER NOT NULL DEFAULT 0");
+    }
     return db;
   });
   return databasePromise;
@@ -74,13 +78,13 @@ export const markChangesSynced: JournalStorage["markChangesSynced"] = async ids 
 };
 export const getLegacyTradeMappings: JournalStorage["getLegacyTradeMappings"] = async () =>
   (await database()).getAllAsync<LegacyTradeMapping>(
-    "SELECT trade_id AS tradeId, workspace_id AS workspaceId, account_id AS accountId, instrument_id AS instrumentId, updated_at AS updatedAt FROM legacy_trade_mappings ORDER BY updated_at DESC"
+    "SELECT trade_id AS tradeId, workspace_id AS workspaceId, account_id AS accountId, instrument_id AS instrumentId, updated_at AS updatedAt, server_version AS serverVersion FROM legacy_trade_mappings ORDER BY updated_at DESC"
   );
 
 export const saveLegacyTradeMapping: JournalStorage["saveLegacyTradeMapping"] = async mapping => {
   const db = await database();
   await db.runAsync(
-    "INSERT INTO legacy_trade_mappings(trade_id, workspace_id, account_id, instrument_id, updated_at) VALUES(?,?,?,?,?) ON CONFLICT(trade_id) DO UPDATE SET workspace_id=excluded.workspace_id, account_id=excluded.account_id, instrument_id=excluded.instrument_id, updated_at=excluded.updated_at",
-    mapping.tradeId, mapping.workspaceId, mapping.accountId, mapping.instrumentId, mapping.updatedAt
+    "INSERT INTO legacy_trade_mappings(trade_id, workspace_id, account_id, instrument_id, updated_at, server_version) VALUES(?,?,?,?,?,?) ON CONFLICT(trade_id) DO UPDATE SET workspace_id=excluded.workspace_id, account_id=excluded.account_id, instrument_id=excluded.instrument_id, updated_at=excluded.updated_at, server_version=excluded.server_version",
+    mapping.tradeId, mapping.workspaceId, mapping.accountId, mapping.instrumentId, mapping.updatedAt, mapping.serverVersion ?? 0
   );
 };

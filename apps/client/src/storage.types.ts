@@ -17,6 +17,7 @@ export type LegacyTradeMapping = {
   accountId: string;
   instrumentId: string;
   updatedAt: string;
+  serverVersion?: number;
 };
 
 export type PendingChange = {
