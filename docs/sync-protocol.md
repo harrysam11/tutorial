@@ -19,7 +19,7 @@ The latest Supabase platform checks completed for security, performance and heal
 ## Client flow
 
 1. User signs in with Supabase Auth. The app uses only the publishable/anon key.
-2. The app loads all workspace memberships and allows the user to select the active workspace or create another personal workspace.
+2. The app loads all workspace memberships and allows the user to select the active workspace or create another personal workspace. The selected workspace preference is stored locally per authenticated user and restored only if that user still has membership.
 3. User explicitly creates/reuses a manual trading account and an instrument per symbol, declaring account base currency, asset class and quote currency, or enters existing IDs.
 4. The resulting workspace/account/instrument mapping is stored locally in SQLite or IndexedDB.
 5. The sync transport submits each immutable outbox event to `apply_trade_sync_event`.
