@@ -36,7 +36,13 @@ export function calculateJournalStats(trades: JournalTrade[]): JournalStats {
   let breakeven = 0;
   for (const trade of trades) {
     if (!trade.exit.trim()) continue;
-    const comparison = comparePositiveDecimals(trade.exit, trade.entry);
+    let comparison: -1 | 0 | 1;
+    try {
+      comparison = comparePositiveDecimals(trade.exit, trade.entry);
+    } catch {
+      // Malformed legacy/backup rows are excluded from outcome statistics.
+      continue;
+    }
     const outcome = trade.side === "Long" ? comparison : -comparison;
     if (outcome > 0) wins += 1;
     else if (outcome < 0) losses += 1;
