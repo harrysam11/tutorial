@@ -22,7 +22,6 @@ export type LegacyTradeMigration =
       side: "long" | "short";
       statusOnServer: "open" | "closed";
       openedAt: string;
-      closedAt?: string;
       entryPrice: string;
       exitPrice?: string;
       quantity: string;
@@ -58,7 +57,6 @@ export function assessLegacyTrade(
     side: trade.side === "Long" ? "long" : "short",
     statusOnServer: trade.exit.trim() ? "closed" : "open",
     openedAt: trade.createdAt,
-    ...(trade.exit.trim() ? { closedAt: trade.createdAt } : {}),
     entryPrice: trade.entry,
     ...(trade.exit.trim() ? { exitPrice: trade.exit } : {}),
     quantity: trade.quantity
