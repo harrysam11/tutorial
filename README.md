@@ -17,18 +17,18 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 
 ## Verification status
 
-The CI workflow currently runs dependency-audit reporting, TypeScript, Vitest, Rust tests, Expo web export and Expo Doctor. A green CI run verifies those automated checks; it does not prove Android device behavior, production authentication isolation, or end-to-end sync against real accounts.
+CI enforces a clean npm dependency audit (low severity and above), TypeScript, Vitest and Rust tests, and exports both web and Android JavaScript bundles. Expo Doctor is pinned to a specific version. A green CI run verifies these automated checks; it does not prove a signed native Android APK, device behavior, production authentication isolation, or end-to-end sync against real accounts.
 
 The current PR still requires:
 - A disposable clean Supabase project test of the reconstructed migrations and schema/policy parity.
 - Authenticated two-user/two-workspace isolation, role enforcement, idempotency and version-conflict integration tests.
 - Android and browser testing of offline recovery, interrupted sync, deletion tombstones and storage upgrades.
-- Backup/restore testing on both platforms, including wrong passphrase, ciphertext tampering and ID collisions.
-- Production configuration and build verification.
+- Backup/restore testing on both platforms, including wrong passphrase, tampering and ID collisions.
+- Production configuration, signed Android build and recovery verification.
 
 ## Financial-data boundaries
 
-Count-based win/loss analytics are available. Monetary P&L is not presented as complete: correct calculations need user-declared instrument specifications, contract multipliers, fees, and FX conversion inputs where applicable. The current journal does not yet provide full execution history, partial fills, fee capture, tagging, or import workflows.
+Count-based win/loss analytics are available. Malformed closed rows are flagged for review and excluded from win-rate outcomes. Monetary P&L is not presented as complete: correct calculations need user-declared instrument specifications, contract multipliers, fees, and FX conversion inputs where applicable. The current journal does not yet provide full execution history, partial fills, fee capture, tagging, or import workflows.
 
 No broker order execution, credential storage, custody, withdrawals or automatic trading is included. Never put Supabase service-role keys or other privileged secrets in the client. Local working databases are not separately encrypted at rest; encrypted backup protection does not change that boundary.
 
