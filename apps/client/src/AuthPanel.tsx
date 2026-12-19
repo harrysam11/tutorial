@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import type { Session } from "@supabase/supabase-js";
-import { createPersonalWorkspace, currentSession, onSessionChange, signInWithPassword, signOut } from "./supabase";
+import { createPersonalWorkspace, currentSession, getSupabase, onSessionChange, signInWithPassword, signOut } from "./supabase";
 
-export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (workspaceId: string) => void }) {
+export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (workspaceId: string | null) => void }) {
   const [session,setSession]=useState<Session|null>(null);
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
@@ -16,8 +16,18 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
   useEffect(()=>{
     let alive=true;
     try {
-      currentSession().then(value=>{if(alive)setSession(value);}).catch(error=>{if(alive)setNotice(error instanceof Error?error.message:"Unable to load cloud session.");});
-      const unsubscribe=onSessionChange(value=>{if(alive){setSession(value);setWorkspaceId(null);}});
+      const applySession = async (value: Session | null) => {
+        if(!alive)return;
+        setSession(value);
+        if(!value){setWorkspaceId(null);onWorkspaceReady?.(null);return;}
+        const {data,error}=await getSupabase().from("workspace_members")
+          .select("workspace_id").eq("user_id",value.user.id).limit(1).maybeSingle();
+        if(!alive)return;
+        if(error){setNotice(error.message);return;}
+        if(data?.workspace_id){setWorkspaceId(data.workspace_id);onWorkspaceReady?.(data.workspace_id);}
+      };
+      currentSession().then(applySession).catch(error=>{if(alive)setNotice(error instanceof Error?error.message:"Unable to load cloud session.");});
+      const unsubscribe=onSessionChange(value=>{void applySession(value);});
       return ()=>{alive=false;unsubscribe();};
     } catch(error) {
       setConfigured(false);
