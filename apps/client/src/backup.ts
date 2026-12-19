@@ -3,19 +3,22 @@ import { pbkdf2 } from "@noble/hashes/pbkdf2";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils";
 import { getRandomBytesAsync } from "expo-crypto";
-import type { JournalTrade, Side } from "./storage.types";
+import type { JournalTrade, Side, TradeExecution } from "./storage.types";
+import { validateTradeExecution } from "./execution-ledger";
 
 const FORMAT = "SAMFXBOOK-ENCRYPTED-BACKUP";
-const VERSION = 1;
+const VERSION = 2;
 const ITERATIONS = 600_000;
-const AAD = utf8ToBytes("SAMFXBOOK_BACKUP_V1");
+const AAD_V1 = utf8ToBytes("SAMFXBOOK_BACKUP_V1");
+const AAD_V2 = utf8ToBytes("SAMFXBOOK_BACKUP_V2");
 const MAX_BACKUP_CHARS = 20 * 1024 * 1024;
 const MAX_TRADES = 100_000;
+const MAX_EXECUTIONS = 500_000;
 const MAX_DECIMAL_CHARS = 128;
 
 type BackupEnvelope = {
   format: typeof FORMAT;
-  version: typeof VERSION;
+  version: 1 | 2;
   kdf: "PBKDF2-SHA256";
   iterations: number;
   cipher: "AES-256-GCM";
@@ -23,6 +26,8 @@ type BackupEnvelope = {
   nonce: string;
   ciphertext: string;
 };
+
+export type JournalBackup = { trades: JournalTrade[]; executions: TradeExecution[] };
 
 function validateTrades(value: unknown): JournalTrade[] {
   if (!Array.isArray(value) || value.length > MAX_TRADES) throw new Error("Backup trade list is invalid or too large.");
@@ -49,17 +54,39 @@ function validateTrades(value: unknown): JournalTrade[] {
   });
 }
 
-export async function createEncryptedBackup(trades: JournalTrade[], passphrase: string): Promise<string> {
+function validateExecutions(value: unknown, trades: JournalTrade[]): TradeExecution[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_EXECUTIONS) throw new Error("Backup execution list is invalid or too large.");
+  const tradeIds = new Set(trades.map(trade => trade.id));
+  const seen = new Set<string>();
+  return value.map((item, index) => {
+    if (!item || typeof item !== "object") throw new Error(`Invalid execution at row ${index + 1}.`);
+    const execution = item as TradeExecution;
+    if (typeof execution.id !== "string" || seen.has(execution.id) || !tradeIds.has(execution.tradeId)) {
+      throw new Error(`Invalid, duplicate or orphaned execution at row ${index + 1}.`);
+    }
+    try { validateTradeExecution(execution); }
+    catch (error) { throw new Error(`Invalid execution at row ${index + 1}: ${error instanceof Error ? error.message : "validation failed"}`); }
+    seen.add(execution.id);
+    return execution;
+  });
+}
+
+export async function createEncryptedBackup(
+  trades: JournalTrade[], passphrase: string, executions: TradeExecution[] = []
+): Promise<string> {
   if (passphrase.length < 12) throw new Error("Use a backup passphrase with at least 12 characters.");
-  if (trades.length > MAX_TRADES) throw new Error("Too many trades for one backup.");
+  if (trades.length > MAX_TRADES || executions.length > MAX_EXECUTIONS) throw new Error("Too many records for one backup.");
   const validatedTrades = validateTrades(trades);
+  const validatedExecutions = validateExecutions(executions, validatedTrades);
   const salt = await getRandomBytesAsync(16);
   const nonce = await getRandomBytesAsync(12);
   const key = pbkdf2(sha256, utf8ToBytes(passphrase), salt, { c: ITERATIONS, dkLen: 32 });
   const plaintext = utf8ToBytes(JSON.stringify({
-    app: "SamFXBook", version: VERSION, exportedAt: new Date().toISOString(), trades: validatedTrades
+    app: "SamFXBook", version: VERSION, exportedAt: new Date().toISOString(),
+    trades: validatedTrades, executions: validatedExecutions
   }));
-  const ciphertext = gcm(key, nonce, AAD).encrypt(plaintext);
+  const ciphertext = gcm(key, nonce, AAD_V2).encrypt(plaintext);
   const envelope: BackupEnvelope = {
     format: FORMAT, version: VERSION, kdf: "PBKDF2-SHA256", iterations: ITERATIONS,
     cipher: "AES-256-GCM", salt: bytesToHex(salt), nonce: bytesToHex(nonce),
@@ -70,13 +97,13 @@ export async function createEncryptedBackup(trades: JournalTrade[], passphrase: 
   return output;
 }
 
-export async function openEncryptedBackup(serialized: string, passphrase: string): Promise<JournalTrade[]> {
+export async function openEncryptedBackup(serialized: string, passphrase: string): Promise<JournalBackup> {
   if (serialized.length > MAX_BACKUP_CHARS) throw new Error("Backup file is too large.");
   if (passphrase.length < 1) throw new Error("Enter the backup passphrase.");
   let envelope: BackupEnvelope;
   try { envelope = JSON.parse(serialized) as BackupEnvelope; }
   catch { throw new Error("This is not a valid SamFXBook backup."); }
-  if (!envelope || envelope.format !== FORMAT || envelope.version !== VERSION ||
+  if (!envelope || envelope.format !== FORMAT || ![1, 2].includes(envelope.version) ||
       envelope.kdf !== "PBKDF2-SHA256" || envelope.cipher !== "AES-256-GCM" ||
       envelope.iterations !== ITERATIONS || typeof envelope.salt !== "string" ||
       typeof envelope.nonce !== "string" || typeof envelope.ciphertext !== "string" ||
@@ -90,10 +117,15 @@ export async function openEncryptedBackup(serialized: string, passphrase: string
     const ciphertext = hexToBytes(envelope.ciphertext);
     if (salt.length !== 16 || nonce.length !== 12 || ciphertext.length < 16) throw new Error("Invalid envelope lengths.");
     const key = pbkdf2(sha256, utf8ToBytes(passphrase), salt, { c: ITERATIONS, dkLen: 32 });
-    const plaintext = gcm(key, nonce, AAD).decrypt(ciphertext);
-    const data = JSON.parse(new TextDecoder().decode(plaintext)) as { app?: unknown; version?: unknown; trades?: unknown };
-    if (data.app !== "SamFXBook" || data.version !== VERSION) throw new Error("Backup content version mismatch.");
-    return validateTrades(data.trades);
+    const aad = envelope.version === 1 ? AAD_V1 : AAD_V2;
+    const plaintext = gcm(key, nonce, aad).decrypt(ciphertext);
+    const data = JSON.parse(new TextDecoder().decode(plaintext)) as {
+      app?: unknown; version?: unknown; trades?: unknown; executions?: unknown
+    };
+    if (data.app !== "SamFXBook" || data.version !== envelope.version) throw new Error("Backup content version mismatch.");
+    const restoredTrades = validateTrades(data.trades);
+    const restoredExecutions = envelope.version === 1 ? [] : validateExecutions(data.executions, restoredTrades);
+    return { trades: restoredTrades, executions: restoredExecutions };
   } catch {
     throw new Error("Could not decrypt this backup. Check the passphrase or the file integrity.");
   }

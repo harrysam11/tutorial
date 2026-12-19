@@ -3,13 +3,14 @@ import {
   Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
 } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { loadTrades, saveTrade, deleteTrade, mergeTrades } from "./src/storage";
+import { loadTrades, saveTrade, deleteTrade, mergeTrades, loadExecutions, saveExecution, deleteExecution } from "./src/storage";
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
 import { calculateJournalStats, calculateOutcomeBreakdowns } from "./src/analytics";
 import { parseTradeCsv } from "./src/csv-import";
-import type { JournalTrade, Side } from "./src/storage.types";
+import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
+import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
 
@@ -31,6 +32,13 @@ function Field(props: {
 
 export default function App() {
   const [trades, setTrades] = useState<JournalTrade[]>([]);
+  const [executions, setExecutions] = useState<TradeExecution[]>([]);
+  const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
+  const [executionAction, setExecutionAction] = useState<TradeExecution["action"]>("close");
+  const [executionQuantity, setExecutionQuantity] = useState("");
+  const [executionPrice, setExecutionPrice] = useState("");
+  const [executionFee, setExecutionFee] = useState("0");
+  const [executionCurrency, setExecutionCurrency] = useState("USD");
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -161,10 +169,35 @@ export default function App() {
     }
   }
 
+  async function addExecution() {
+    if (!selectedTradeId) return;
+    const execution: TradeExecution = {
+      id: "execution-" + randomUUID(), tradeId: selectedTradeId,
+      action: executionAction, occurredAt: new Date().toISOString(),
+      quantity: executionQuantity.trim(), price: executionPrice.trim(),
+      feeAmount: executionFee.trim(), feeCurrency: executionCurrency.trim().toUpperCase(),
+      feeToAccountRate: null, source: "manual"
+    };
+    try {
+      validateTradeExecution(execution);
+      await saveExecution(execution);
+      await refreshTrades();
+      setExecutionQuantity(""); setExecutionPrice(""); setExecutionFee("0");
+      setMessage("Execution saved locally. It is included in encrypted backups; cloud execution sync is not enabled yet.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save execution.");
+    }
+  }
+
+  async function removeExecution(id: string) {
+    try { await deleteExecution(id); await refreshTrades(); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Could not delete execution."); }
+  }
+
   async function exportBackup() {
     setBackupBusy(true);
     try {
-      const result = await createEncryptedBackup(trades, backupPassphrase);
+      const result = await createEncryptedBackup(trades, backupPassphrase, executions);
       setBackupText(result);
       setMessage("Encrypted backup created. Copy and store it safely with your backup passphrase.");
     } catch (error) {
@@ -178,10 +211,11 @@ export default function App() {
     setBackupBusy(true);
     try {
       const restored = await openEncryptedBackup(restoreText, backupPassphrase);
-      const count = await mergeTrades(restored);
+      const count = await mergeTrades(restored.trades);
+      for (const execution of restored.executions) await saveExecution(execution);
       await refreshTrades();
       setRestoreText("");
-      setMessage(`Backup checked. ${count} new entr${count === 1 ? "y was" : "ies were"} restored; matching entries were left unchanged.`);
+      setMessage(`Backup checked. ${count} new trade entr${count === 1 ? "y was" : "ies were"} and ${restored.executions.length} executions restored.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not restore this backup.");
     } finally {
@@ -276,7 +310,7 @@ export default function App() {
                     <Pressable onPress={() => confirmDelete(trade.id)}><Text style={styles.deleteText}>Confirm</Text></Pressable>
                     <Pressable onPress={() => setDeleteConfirmId(null)}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
                   </View> : <View style={styles.actionRow}>
-                    <Pressable onPress={() => beginEdit(trade)}><Text style={styles.actionText}>Edit</Text></Pressable>
+                    <Pressable onPress={() => beginEdit(trade)}><Text style={styles.actionText}>Edit</Text></Pressable>\n                    <Pressable onPress={() => setSelectedTradeId(trade.id)}><Text style={styles.actionText}>Executions ({executions.filter(item => item.tradeId === trade.id).length})</Text></Pressable>
                     <Pressable onPress={() => setDeleteConfirmId(trade.id)}><Text style={styles.deleteText}>Delete</Text></Pressable>
                   </View>}
                 </View>
@@ -285,6 +319,40 @@ export default function App() {
             ))
           }
         </View>
+        {selectedTradeId ? <View style={styles.panel}>
+          <Text style={styles.sectionTitle}>Execution ledger · {trades.find(item => item.id === selectedTradeId)?.symbol ?? "Trade"}</Text>
+          <Text style={styles.backupWarning}>Record partial opens/closes and adjustments as separate fills. Fees remain grouped by their entered currency; no FX conversion or monetary P&L is inferred.</Text>
+          <Text style={styles.label}>Execution type</Text>
+          <View style={styles.segment}>
+            {(["open", "close", "adjustment"] as const).map(value => (
+              <Pressable key={value} onPress={() => setExecutionAction(value)} style={[styles.segmentButton, executionAction === value && styles.segmentActive]}>
+                <Text style={[styles.segmentText, executionAction === value && styles.segmentTextActive]}>{value}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.twoColumns}>
+            <View style={styles.column}><Field label="Fill quantity" value={executionQuantity} onChangeText={setExecutionQuantity} placeholder="0.05" keyboardType="decimal-pad" /></View>
+            <View style={styles.column}><Field label="Fill price" value={executionPrice} onChangeText={setExecutionPrice} placeholder="2655.25" keyboardType="decimal-pad" /></View>
+          </View>
+          <View style={styles.twoColumns}>
+            <View style={styles.column}><Field label="Fee amount" value={executionFee} onChangeText={setExecutionFee} placeholder="0" keyboardType="decimal-pad" /></View>
+            <View style={styles.column}><Field label="Fee currency" value={executionCurrency} onChangeText={setExecutionCurrency} placeholder="USD" /></View>
+          </View>
+          <Pressable accessibilityRole="button" onPress={addExecution} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Save execution</Text></Pressable>
+          {executions.filter(item => item.tradeId === selectedTradeId).map(item => (
+            <View key={item.id} style={styles.tradeRow}>
+              <View style={styles.tradeMain}>
+                <Text style={styles.tradeSymbol}>{item.action.toUpperCase()} · {item.quantity} @ {item.price}</Text>
+                <Text style={styles.tradeMeta}>Fee {item.feeAmount} {item.feeCurrency} · {new Date(item.occurredAt).toLocaleString()}</Text>
+              </View>
+              <Pressable onPress={() => removeExecution(item.id)}><Text style={styles.deleteText}>Delete</Text></Pressable>
+            </View>
+          ))}
+          {summarizeExecutionFees(executions.filter(item => item.tradeId === selectedTradeId)).map(item => (
+            <Text key={item.currency} style={styles.tradeMeta}>Total recorded fees: {item.totalFee} {item.currency} ({item.executions} fills)</Text>
+          ))}
+          <Pressable onPress={() => setSelectedTradeId(null)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Close execution ledger</Text></Pressable>
+        </View> : null}
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>CSV trade import</Text><Text style={styles.sectionSubtitle}>Import a validated journal CSV into this device.</Text></View></View>
         <View style={styles.panel}>
           <Text style={styles.label}>Paste CSV content</Text>

@@ -7,22 +7,32 @@ vi.mock("expo-crypto", () => ({
   }
 }));
 import { createEncryptedBackup, openEncryptedBackup } from "./backup";
-import type { JournalTrade } from "./storage.types";
+import type { JournalTrade, TradeExecution } from "./storage.types";
 
 const trades: JournalTrade[] = [{
   id: "trade-1", symbol: "XAUUSD", side: "Long", entry: "2650.50",
   exit: "2660.25", quantity: "0.10", createdAt: "2026-12-19T00:00:00.000Z",
   syncState: "pending"
 }];
+const executions: TradeExecution[] = [{
+  id: "exec-1", tradeId: "trade-1", action: "close",
+  occurredAt: "2026-12-19T01:00:00.000Z", quantity: "0.05", price: "2655.25",
+  feeAmount: "1.25", feeCurrency: "USD", feeToAccountRate: null, source: "manual"
+}];
 
 describe("encrypted local backups", () => {
-  it("round trips trade data using a passphrase", async () => {
+  it("round trips trades and execution records using a passphrase", async () => {
+    const backup = await createEncryptedBackup(trades, "correct horse battery staple", executions);
+    const restored = await openEncryptedBackup(backup, "correct horse battery staple");
+    expect(restored).toEqual({ trades, executions });
+  });
+  it("round trips a backup without executions", async () => {
     const backup = await createEncryptedBackup(trades, "correct horse battery staple");
     const restored = await openEncryptedBackup(backup, "correct horse battery staple");
-    expect(restored).toEqual(trades);
+    expect(restored).toEqual({ trades, executions: [] });
   });
   it("rejects a wrong passphrase", async () => {
-    const backup = await createEncryptedBackup(trades, "correct horse battery staple");
+    const backup = await createEncryptedBackup(trades, "correct horse battery staple", executions);
     await expect(openEncryptedBackup(backup, "wrong passphrase")).rejects.toThrow("Could not decrypt");
   });
   it("rejects tampered ciphertext", async () => {
@@ -38,7 +48,12 @@ describe("encrypted local backups", () => {
     const invalid: JournalTrade[] = trades.map(trade => ({ ...trade, quantity: "0" }));
     await expect(createEncryptedBackup(invalid, "correct horse battery staple")).rejects.toThrow("Invalid or duplicate trade data");
   });
-  it("rejects duplicate IDs before exporting", async () => {
+  it("rejects orphaned execution records before exporting", async () => {
+    const orphan = { ...executions[0]!, tradeId: "missing-trade" };
+    await expect(createEncryptedBackup(trades, "correct horse battery staple", [orphan]))
+      .rejects.toThrow("orphaned execution");
+  });
+  it("rejects duplicate trade IDs before exporting", async () => {
     const sample = trades[0]!;
     await expect(createEncryptedBackup([sample, { ...sample }], "correct horse battery staple"))
       .rejects.toThrow("Invalid or duplicate trade data");
