@@ -28,6 +28,13 @@ describe("parseTradeCsv", () => {
     expect(() => parseTradeCsv("symbol,side,entry,exit,quantity\nXAUUSD,long,1,2", ids())).toThrow(/fields/i);
   });
 
+  it("accepts a UTF-8 BOM and rejects invalid quote placement", () => {
+    const result = parseTradeCsv("\uFEFFsymbol,side,entry,exit,quantity\\nXAUUSD,long,1,2,1", ids());
+    expect(result).toHaveLength(1);
+    expect(() => parseTradeCsv('symbol,side,entry,exit,quantity\\n"XAUUSD"x,long,1,2,1', ids())).toThrow(/after a closing quote/i);
+    expect(() => parseTradeCsv('symbol,side,entry,exit,quantity\\nXAU"USD,long,1,2,1', ids())).toThrow(/quote in an invalid position/i);
+  });
+
   it("rejects missing columns, duplicate headers and unclosed quotes", () => {
     expect(() => parseTradeCsv("symbol,side,entry\nXAUUSD,long,1", ids())).toThrow(/missing/i);
     expect(() => parseTradeCsv("symbol,side,entry,exit,quantity,quantity\nXAUUSD,long,1,2,1,1", ids())).toThrow(/duplicate/i);
