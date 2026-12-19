@@ -7,7 +7,7 @@ import { loadTrades, saveTrade, deleteTrade, mergeTrades } from "./src/storage";
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
-import { calculateJournalStats } from "./src/analytics";
+import { calculateJournalStats, calculateOutcomeBreakdowns } from "./src/analytics";
 import type { JournalTrade, Side } from "./src/storage.types";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
@@ -73,6 +73,7 @@ export default function App() {
   const pendingTrades = useMemo(() => trades.filter(trade => trade.syncState === "pending").length, [trades]);
   // Count-based analytics only; monetary P&L requires instrument specifications and fees.
   const journalStats = useMemo(() => calculateJournalStats(trades), [trades]);
+  const outcomeBreakdowns = useMemo(() => calculateOutcomeBreakdowns(trades), [trades]);
   const winRate = journalStats.winRate === null ? "—" : journalStats.winRate + "%";
 
   async function addOrUpdateTrade() {
@@ -178,6 +179,33 @@ export default function App() {
             <View style={styles.metric}><Text style={styles.metricValue}>{journalStats.unclassifiedEntries}</Text><Text style={styles.metricLabel}>Needs review</Text></View>
             <View style={styles.metric}><Text style={styles.metricValue}>{winRate}</Text><Text style={styles.metricLabel}>Win rate</Text></View>
           </View>
+        </View>
+        <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Performance breakdown</Text><Text style={styles.sectionSubtitle}>Closed-trade outcomes by instrument and direction.</Text></View></View>
+        <View style={styles.panel}>
+          <Text style={styles.label}>BY INSTRUMENT</Text>
+          {outcomeBreakdowns.byInstrument.length === 0 ? <Text style={styles.empty}>Add valid closed trades to see instrument statistics.</Text> :
+            outcomeBreakdowns.byInstrument.map(item => (
+              <View key={item.label} style={styles.tradeRow}>
+                <View style={styles.tradeMain}>
+                  <Text style={styles.tradeSymbol}>{item.label}</Text>
+                  <Text style={styles.tradeMeta}>{item.trades} closed · {item.wins} wins · {item.losses} losses · {item.breakeven} breakeven</Text>
+                </View>
+                <Text style={styles.tradePrice}>{item.winRate === null ? "—" : item.winRate + "%"}</Text>
+              </View>
+            ))}
+          <View style={styles.backupDivider} />
+          <Text style={styles.label}>BY DIRECTION</Text>
+          {outcomeBreakdowns.byDirection.length === 0 ? <Text style={styles.empty}>No classified closed trades yet.</Text> :
+            outcomeBreakdowns.byDirection.map(item => (
+              <View key={item.label} style={styles.tradeRow}>
+                <View style={styles.tradeMain}>
+                  <Text style={styles.tradeSymbol}>{item.label}</Text>
+                  <Text style={styles.tradeMeta}>{item.trades} closed · {item.wins} wins · {item.losses} losses · {item.breakeven} breakeven</Text>
+                </View>
+                <Text style={styles.tradePrice}>{item.winRate === null ? "—" : item.winRate + "%"}</Text>
+              </View>
+            ))}
+          <Text style={styles.message}>Win rate is based on entry/exit price direction only. It is not monetary profitability or risk-adjusted performance.</Text>
         </View>
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
         <View style={styles.panel}>
