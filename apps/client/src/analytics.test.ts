@@ -23,12 +23,19 @@ describe("calculateJournalStats", () => {
       trade("4", "Short", "100", "")
     ]);
     expect(stats).toEqual({
-      totalEntries: 4, openEntries: 1, closedEntries: 3,
+      totalEntries: 4, openEntries: 1, closedEntries: 3, unclassifiedEntries: 0,
       wins: 2, losses: 0, breakeven: 1, winRate: 67
     });
   });
 
-  it("returns a null win rate when there are no valid closed entries", () => {
-    expect(calculateJournalStats([trade("1", "Long", "10", ""), trade("2", "Long", "bad", "11")]).winRate).toBeNull();
+  it("does not mislabel malformed closed rows as open trades", () => {
+    const stats = calculateJournalStats([
+      trade("1", "Long", "10", ""),
+      trade("2", "Long", "bad", "11")
+    ]);
+    expect(stats).toEqual({
+      totalEntries: 2, openEntries: 1, closedEntries: 1, unclassifiedEntries: 1,
+      wins: 0, losses: 0, breakeven: 0, winRate: null
+    });
   });
 });
