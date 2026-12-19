@@ -70,6 +70,18 @@ export default function App() {
 
   const totalTrades = useMemo(() => trades.length, [trades]);
   const pendingTrades = useMemo(() => trades.filter(trade => trade.syncState === "pending").length, [trades]);
+  // This is a count-based journal metric, not monetary P&L: no contract multiplier,
+  // fees, pip value, or FX conversion is assumed.
+  const closedTrades = useMemo(() => trades.filter(trade => trade.exit.trim().length > 0), [trades]);
+  const winRate = useMemo(() => {
+    if (closedTrades.length === 0) return "—";
+    const wins = closedTrades.filter(trade => {
+      const entryValue = Number(trade.entry);
+      const exitValue = Number(trade.exit);
+      return trade.side === "Long" ? exitValue > entryValue : exitValue < entryValue;
+    }).length;
+    return Math.round((wins / closedTrades.length) * 100) + "%";
+  }, [closedTrades]);
 
   async function addOrUpdateTrade() {
     const cleanSymbol = symbol.trim().toUpperCase();
