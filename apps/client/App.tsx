@@ -162,7 +162,7 @@ export default function App() {
           <View style={styles.localBadge}><Text style={styles.localBadgeText}>OFFLINE READY</Text></View>
         </View>
         <AuthPanel onWorkspaceReady={setWorkspaceId} />
-        <CloudSyncPanel trades={trades} workspaceId={workspaceId} />
+        <CloudSyncPanel trades={trades} workspaceId={workspaceId} onTradesChanged={refreshTrades} />
         <View style={styles.hero}>
           <Text style={styles.heroEyebrow}>YOUR TRADING WORKSPACE</Text>
           <Text style={styles.heroTitle}>Trade with clarity.</Text>

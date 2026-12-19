@@ -9,7 +9,7 @@ import { remoteTradeConflictReason } from "./remote-trade-validation";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export default function CloudSyncPanel({ trades, workspaceId }: { trades: JournalTrade[]; workspaceId: string | null }) {
+export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }: { trades: JournalTrade[]; workspaceId: string | null; onTradesChanged?: () => Promise<void> }) {
   const [mappings,setMappings]=useState<Record<string,LegacyTradeMapping>>({});
   const [accountIds,setAccountIds]=useState<Record<string,string>>({});
   const [instrumentIds,setInstrumentIds]=useState<Record<string,string>>({});
@@ -157,8 +157,9 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
       await resolveRemoteTrade(item.remote);
       setConflicts(old=>old.filter(c=>c.entityId!==item.entityId));
       setConfirmRemoteId(null);
-      const [rows,localTrades]=await Promise.all([getLegacyTradeMappings(),loadTrades()]);
+      const rows=await getLegacyTradeMappings();
       setMappings(Object.fromEntries(rows.map(row=>[row.tradeId,row])));
+      await onTradesChanged?.();
       setNotice(item.remote.deleted_at?"Accepted the server deletion and removed the pending local change.":"Accepted the server copy and discarded the pending local change.");
       // Parent owns the journal list; a subsequent app refresh/reload will reflect the resolved copy.
     }catch(error){setNotice(error instanceof Error?error.message:"Could not apply the server copy.");}
