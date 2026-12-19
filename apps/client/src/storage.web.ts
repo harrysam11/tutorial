@@ -7,7 +7,8 @@ function database():Promise<IDBDatabase>{
   const request=indexedDB.open(NAME,VERSION);
   request.onupgradeneeded=()=>{
    const db=request.result;
-   if(!db.objectStoreNames.contains("legacyTradeMappings"))db.createObjectStore("legacyTradeMappings",{keyPath:"tradeId"});\n   if(!db.objectStoreNames.contains("trades")){const s=db.createObjectStore("trades",{keyPath:"id"});s.createIndex("createdAt","createdAt");}
+   if(!db.objectStoreNames.contains("legacyTradeMappings"))db.createObjectStore("legacyTradeMappings",{keyPath:"tradeId"});
+   if(!db.objectStoreNames.contains("trades")){const s=db.createObjectStore("trades",{keyPath:"id"});s.createIndex("createdAt","createdAt");}
    if(!db.objectStoreNames.contains("outbox")){const s=db.createObjectStore("outbox",{keyPath:"id"});s.createIndex("createdAt","createdAt");s.createIndex("entityId","entityId");}
    else {const s=request.transaction!.objectStore("outbox");if(!s.indexNames.contains("entityId"))s.createIndex("entityId","entityId");}
   };
@@ -70,4 +71,13 @@ export const markChangesSynced:JournalStorage["markChangesSynced"]=async ids=>{
   outbox.delete(id);
  };}
  await done(tx);
-};\nexport const getLegacyTradeMappings: JournalStorage["getLegacyTradeMappings"] = async () => {\n const tx=(await database()).transaction("legacyTradeMappings","readonly"),req=tx.objectStore("legacyTradeMappings").getAll();\n const rows=await new Promise<LegacyTradeMapping[]>((resolve,reject)=>{req.onsuccess=()=>resolve(req.result as LegacyTradeMapping[]);req.onerror=()=>reject(req.error);});await done(tx);\n return rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));\n};\n\nexport const saveLegacyTradeMapping: JournalStorage["saveLegacyTradeMapping"] = async mapping => {\n const tx=(await database()).transaction("legacyTradeMappings","readwrite");tx.objectStore("legacyTradeMappings").put(mapping);await done(tx);\n};\n
+};
+export const getLegacyTradeMappings: JournalStorage["getLegacyTradeMappings"] = async () => {
+ const tx=(await database()).transaction("legacyTradeMappings","readonly"),req=tx.objectStore("legacyTradeMappings").getAll();
+ const rows=await new Promise<LegacyTradeMapping[]>((resolve,reject)=>{req.onsuccess=()=>resolve(req.result as LegacyTradeMapping[]);req.onerror=()=>reject(req.error);});await done(tx);
+ return rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+};
+
+export const saveLegacyTradeMapping: JournalStorage["saveLegacyTradeMapping"] = async mapping => {
+ const tx=(await database()).transaction("legacyTradeMappings","readwrite");tx.objectStore("legacyTradeMappings").put(mapping);await done(tx);
+};
