@@ -20,7 +20,7 @@ describe("parseTradeCsv", () => {
 
   it("supports quoted CSV fields", () => {
     const result = parseTradeCsv('symbol,side,entry,exit,quantity\n"XAU USD",long,1,2,1', ids());
-    expect(result[0].symbol).toBe("XAU USD");
+    expect(result[0]?.symbol).toBe("XAU USD");
   });
 
   it("rejects malformed rows instead of silently importing partial data", () => {
