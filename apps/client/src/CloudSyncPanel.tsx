@@ -41,6 +41,7 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
     setBusy(true);
     try{
       const previous=mappings[trade.id];
+      if(!accountId||!instrumentId)throw new Error("Account/instrument mapping is incomplete.");
       const next:LegacyTradeMapping={tradeId:trade.id,workspaceId,accountId,instrumentId,updatedAt:new Date().toISOString(),serverVersion:previous?.serverVersion??0};
       await saveLegacyTradeMapping(next);
       setMappings(old=>({...old,[trade.id]:next}));
@@ -61,17 +62,18 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
     try{
       const supabase=getSupabase();
       const existingAccount=Object.values(mappings).find(m=>m.workspaceId===workspaceId);
-      let accountId=existingAccount?.accountId;
+      let accountId: string = existingAccount?.accountId ?? "";
       if(!accountId){
         const {data,error}=await supabase.from("trading_accounts").insert({
           workspace_id:workspaceId,name:accountName.trim()||"Manual Trading Account",
           account_type:"manual",base_currency:base,timezone:"UTC"
         }).select("id").single();
         if(error)throw new Error(error.message);
+        if(!data?.id)throw new Error("Account creation returned no ID.");
         accountId=data.id;
       }
       const sameSymbol=trades.find(t=>t.symbol===trade.symbol&&mappings[t.id]?.workspaceId===workspaceId);
-      let instrumentId=sameSymbol?mappings[sameSymbol.id].instrumentId:undefined;
+      let instrumentId: string = (sameSymbol ? mappings[sameSymbol.id]?.instrumentId : undefined) ?? "";
       if(!instrumentId){
         const {data,error}=await supabase.from("instruments").insert({
           workspace_id:workspaceId,symbol:trade.symbol,asset_class:assetClass,
@@ -79,6 +81,7 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
           specification:{source:"user_declared",multiplier:null,fx_rate:null}
         }).select("id").single();
         if(error)throw new Error(error.message);
+        if(!data?.id)throw new Error("Instrument creation returned no ID.");
         instrumentId=data.id;
       }
       const next:LegacyTradeMapping={
@@ -87,8 +90,8 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
       };
       await saveLegacyTradeMapping(next);
       setMappings(old=>({...old,[trade.id]:next}));
-      setAccountIds(old=>({...old,[trade.id]:accountId!}));
-      setInstrumentIds(old=>({...old,[trade.id]:instrumentId!}));
+      setAccountIds(old=>({...old,[trade.id]:accountId}));
+      setInstrumentIds(old=>({...old,[trade.id]:instrumentId}));
       setNotice("Created/reused the declared manual account and instrument, then saved the mapping for "+trade.symbol+".");
     }catch(error){setNotice(error instanceof Error?error.message:"Could not create cloud mapping.");}
     finally{setBusy(false);}
