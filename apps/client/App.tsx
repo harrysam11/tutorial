@@ -173,8 +173,9 @@ export default function App() {
           <Text style={styles.heroCopy}>Record every decision. Review performance. Improve your process.</Text>
           <View style={styles.metrics}>
             <View style={styles.metric}><Text style={styles.metricValue}>{totalTrades}</Text><Text style={styles.metricLabel}>Journal entries</Text></View>
-            <View style={styles.metric}><Text style={styles.metricValue}>—</Text><Text style={styles.metricLabel}>Net P&L</Text></View>
-            <View style={styles.metric}><Text style={styles.metricValue}>—</Text><Text style={styles.metricLabel}>Win rate</Text></View>
+            <View style={styles.metric}><Text style={styles.metricValue}>{journalStats.closedEntries}</Text><Text style={styles.metricLabel}>Closed entries</Text></View>
+            <View style={styles.metric}><Text style={styles.metricValue}>{journalStats.openEntries}</Text><Text style={styles.metricLabel}>Open entries</Text></View>
+            <View style={styles.metric}><Text style={styles.metricValue}>{winRate}</Text><Text style={styles.metricLabel}>Win rate</Text></View>
           </View>
         </View>
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
