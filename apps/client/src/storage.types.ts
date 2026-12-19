@@ -11,6 +11,25 @@ export type JournalTrade = {
   syncState: "pending" | "synced";
 };
 
+export type LegacyTradeMapping = {
+  tradeId: string;
+  workspaceId: string;
+  accountId: string;
+  instrumentId: string;
+  updatedAt: string;
+  serverVersion?: number;
+};
+
+export type RemoteJournalTrade = {
+  id: string; symbol: string; workspace_id: string; account_id: string; instrument_id: string;
+  side: "long" | "short"; status: "open" | "closed" | "cancelled";
+  opened_at: string; closed_at: string | null; entry_price: string | number | null;
+  exit_price: string | number | null; quantity: string | number | null; version: number;
+  deleted_at: string | null;
+};
+
+export type RemoteMergeResult = { applied: number; conflicts: string[] };
+
 export type PendingChange = {
   id: string;
   entityId: string;
@@ -26,4 +45,9 @@ export type JournalStorage = {
   mergeTrades(trades: JournalTrade[]): Promise<number>;
   getPendingChanges(limit?: number): Promise<PendingChange[]>;
   markChangesSynced(ids: string[]): Promise<void>;
+  getLegacyTradeMappings(): Promise<LegacyTradeMapping[]>;
+  saveLegacyTradeMapping(mapping: LegacyTradeMapping): Promise<void>;
+  mergeRemoteTrades(trades: RemoteJournalTrade[]): Promise<RemoteMergeResult>;
+  rebasePendingTrade(tradeId: string, workspaceId: string, accountId: string, instrumentId: string, serverVersion: number): Promise<void>;
+  resolveRemoteTrade(trade: RemoteJournalTrade): Promise<void>;
 };

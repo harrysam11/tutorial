@@ -1,0 +1,145 @@
+import type { SyncTransport, SyncTransportResult } from "./sync.engine";
+import type { JournalTrade, LegacyTradeMapping, PendingChange } from "./storage.types";
+import { getLegacyTradeMappings, saveLegacyTradeMapping } from "./storage";
+import { getSupabase } from "./supabase";
+
+type RpcResult = {
+  event_id: string;
+  status: "accepted" | "conflict";
+  entity_id: string;
+  version?: number;
+  server_version?: number;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function eventUuid(id: string): string {
+  const candidate = id.startsWith("outbox-") ? id.slice(7) : id;
+  if (!UUID.test(candidate)) throw new Error("Outbox event ID is not a UUID; refusing to sync it.");
+  return candidate;
+}
+
+function mappingIndex(rows: LegacyTradeMapping[]) {
+  return new Map(rows.map(row => [row.tradeId, row]));
+}
+
+export function createSupabaseTransport(workspaceId: string): SyncTransport {
+  if (!UUID.test(workspaceId)) throw new Error("Select a valid workspace before syncing.");
+  return {
+    async pushChanges(changes: PendingChange[]): Promise<SyncTransportResult> {
+      const mappings = mappingIndex(await getLegacyTradeMappings());
+      const acceptedEventIds: string[] = [];
+      const conflicts: SyncTransportResult["conflicts"] = [];
+      const supabase = getSupabase();
+
+      for (const change of changes) {
+        const mapping = mappings.get(change.entityId);
+        if (!mapping || mapping.workspaceId !== workspaceId) {
+          conflicts.push({ eventId: change.id, entityId: change.entityId, reason: "explicit_workspace_account_instrument_mapping_required" });
+          continue;
+        }
+
+        let payload: Record<string, unknown>;
+        if (change.operation === "trade.delete") {
+          payload = { id: change.entityId };
+        } else {
+          const trade = JSON.parse(change.payload) as JournalTrade;
+          if (trade.id !== change.entityId || !trade.createdAt || !trade.entry || !trade.quantity) {
+            throw new Error("Local trade payload is incomplete or does not match its outbox entity.");
+          }
+          payload = {
+            account_id: mapping.accountId,
+            instrument_id: mapping.instrumentId,
+            side: trade.side === "Long" ? "long" : "short",
+            status: trade.exit.trim() ? "closed" : "open",
+            opened_at: trade.createdAt,
+            closed_at: null,
+            entry_price: trade.entry,
+            exit_price: trade.exit.trim() || null,
+            quantity: trade.quantity
+          };
+        }
+
+        const event = {
+          event_id: eventUuid(change.id),
+          workspace_id: workspaceId,
+          entity_id: change.entityId,
+          operation: change.operation === "trade.delete" ? "delete" : "upsert",
+          expected_version: mapping.serverVersion ?? 0,
+          payload
+        };
+        const { data, error } = await supabase.rpc("apply_trade_sync_event", { p_event: event });
+        if (error) throw new Error(error.message);
+        const result = data as RpcResult | null;
+        if (!result || result.event_id !== event.event_id || result.entity_id !== change.entityId) {
+          throw new Error("Sync RPC returned a malformed response; local data remains queued.");
+        }
+        if (result.status === "accepted") {
+          acceptedEventIds.push(change.id);
+          await saveLegacyTradeMapping({
+            ...mapping,
+            serverVersion: result.version ?? mapping.serverVersion ?? 0,
+            updatedAt: new Date().toISOString()
+          });
+        } else if (result.status === "conflict") {
+          conflicts.push({
+            eventId: change.id,
+            entityId: change.entityId,
+            reason: "server_version_conflict",
+            ...(typeof result.server_version === "number" ? { serverVersion: result.server_version } : {})
+          });
+        } else {
+          throw new Error("Sync RPC returned an unknown status; local data remains queued.");
+        }
+      }
+      return { acceptedEventIds, conflicts };
+    }
+  };
+}
+
+export async function pullSupabaseTrades(workspaceId: string) {
+  if (!UUID.test(workspaceId)) throw new Error("Select a valid workspace before pulling.");
+  const { data, error } = await getSupabase()
+    .from("journal_trades")
+    .select("id,workspace_id,account_id,instrument_id,side,status,opened_at,closed_at,entry_price,exit_price,quantity,version,deleted_at,instruments(symbol)")
+    .eq("workspace_id", workspaceId);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as Array<Record<string, unknown> & { instruments?: { symbol?: string } | null }>;
+  const remote = rows.map(row => ({
+    id: String(row.id),
+    symbol: row.instruments?.symbol ?? "",
+    workspace_id: String(row.workspace_id),
+    account_id: String(row.account_id),
+    instrument_id: String(row.instrument_id),
+    side: row.side as "long" | "short",
+    status: row.status as "open" | "closed" | "cancelled",
+    opened_at: String(row.opened_at),
+    closed_at: row.closed_at === null ? null : String(row.closed_at),
+    entry_price: row.entry_price as string | number | null,
+    exit_price: row.exit_price === null ? null : row.exit_price as string | number,
+    quantity: row.quantity as string | number | null,
+    version: Number(row.version),
+    deleted_at: row.deleted_at === null ? null : String(row.deleted_at)
+  }));
+  const { mergeRemoteTrades } = await import("./storage");
+  return mergeRemoteTrades(remote);
+}
+
+export async function fetchSupabaseTrade(workspaceId: string, tradeId: string) {
+  if (!UUID.test(workspaceId) || !UUID.test(tradeId)) throw new Error("Invalid workspace or trade ID.");
+  const { data, error } = await getSupabase().from("journal_trades")
+    .select("id,workspace_id,account_id,instrument_id,side,status,opened_at,closed_at,entry_price,exit_price,quantity,version,deleted_at,instruments(symbol)")
+    .eq("workspace_id", workspaceId).eq("id", tradeId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const row=data as Record<string,unknown> & {instruments?:{symbol?:string}|null};
+  return {
+    id:String(row.id),symbol:row.instruments?.symbol??"",workspace_id:String(row.workspace_id),
+    account_id:String(row.account_id),instrument_id:String(row.instrument_id),
+    side:row.side as "long"|"short",status:row.status as "open"|"closed"|"cancelled",
+    opened_at:String(row.opened_at),closed_at:row.closed_at===null?null:String(row.closed_at),
+    entry_price:row.entry_price as string|number|null,exit_price:row.exit_price===null?null:row.exit_price as string|number,
+    quantity:row.quantity as string|number|null,version:Number(row.version),
+    deleted_at:row.deleted_at===null?null:String(row.deleted_at)
+  };
+}

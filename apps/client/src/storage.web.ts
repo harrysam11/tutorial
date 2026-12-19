@@ -1,5 +1,6 @@
-import type { JournalStorage, JournalTrade, PendingChange } from "./storage.types";
-const NAME="samfxbook-local"; const VERSION=2; let dbPromise:Promise<IDBDatabase>|undefined;
+import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteMergeResult } from "./storage.types";
+import { remoteTradeConflictReason } from "./remote-trade-validation";
+const NAME="samfxbook-local"; const VERSION=3; let dbPromise:Promise<IDBDatabase>|undefined;
 function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
 function database():Promise<IDBDatabase>{
  if(typeof indexedDB==="undefined")return Promise.reject(new Error("IndexedDB is unavailable in this browser."));
@@ -7,6 +8,7 @@ function database():Promise<IDBDatabase>{
   const request=indexedDB.open(NAME,VERSION);
   request.onupgradeneeded=()=>{
    const db=request.result;
+   if(!db.objectStoreNames.contains("legacyTradeMappings"))db.createObjectStore("legacyTradeMappings",{keyPath:"tradeId"});
    if(!db.objectStoreNames.contains("trades")){const s=db.createObjectStore("trades",{keyPath:"id"});s.createIndex("createdAt","createdAt");}
    if(!db.objectStoreNames.contains("outbox")){const s=db.createObjectStore("outbox",{keyPath:"id"});s.createIndex("createdAt","createdAt");s.createIndex("entityId","entityId");}
    else {const s=request.transaction!.objectStore("outbox");if(!s.indexNames.contains("entityId"))s.createIndex("entityId","entityId");}
@@ -69,5 +71,88 @@ export const markChangesSynced:JournalStorage["markChangesSynced"]=async ids=>{
   if(event.operation==="trade.upsert"){const r=trades.get(event.entityId);r.onsuccess=()=>{const t=r.result as JournalTrade|undefined;if(t)trades.put({...t,syncState:"synced"});};}
   outbox.delete(id);
  };}
+ await done(tx);
+};
+export const getLegacyTradeMappings: JournalStorage["getLegacyTradeMappings"] = async () => {
+ const tx=(await database()).transaction("legacyTradeMappings","readonly"),req=tx.objectStore("legacyTradeMappings").getAll();
+ const rows=await new Promise<LegacyTradeMapping[]>((resolve,reject)=>{req.onsuccess=()=>resolve(req.result as LegacyTradeMapping[]);req.onerror=()=>reject(req.error);});await done(tx);
+ return rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+};
+
+export const saveLegacyTradeMapping: JournalStorage["saveLegacyTradeMapping"] = async mapping => {
+ const tx=(await database()).transaction("legacyTradeMappings","readwrite");tx.objectStore("legacyTradeMappings").put(mapping);await done(tx);
+};
+
+export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remoteTrades => {
+ const db=await database(),tx=db.transaction(["trades","outbox","legacyTradeMappings"],"readwrite");
+ const trades=tx.objectStore("trades"),outbox=tx.objectStore("outbox"),mappings=tx.objectStore("legacyTradeMappings");
+ let applied=0;const conflicts:string[]=[];
+ for(const remote of remoteTrades){
+  if(remoteTradeConflictReason(remote)){conflicts.push(remote.id);continue;}
+  const req=outbox.index("entityId").count(remote.id);
+  req.onsuccess=()=>{
+   if(req.result>0){conflicts.push(remote.id);return;}
+   if(remote.deleted_at){trades.delete(remote.id);}
+   else{
+    const get=trades.get(remote.id);
+    get.onsuccess=()=>{
+     const previous=get.result as JournalTrade|undefined;
+     const local:JournalTrade={
+      id:remote.id,symbol:previous?.symbol??remote.symbol,
+      side:remote.side==="long"?"Long":"Short",
+      entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),
+      quantity:String(remote.quantity),createdAt:remote.opened_at,syncState:"synced"
+     };
+     trades.put(local);
+    };
+   }
+   mappings.put({tradeId:remote.id,workspaceId:remote.workspace_id,accountId:remote.account_id,instrumentId:remote.instrument_id,updatedAt:new Date().toISOString(),serverVersion:remote.version});
+   applied++;
+  };
+ }
+ await done(tx);
+ return {applied,conflicts};
+};
+
+export const rebasePendingTrade: JournalStorage["rebasePendingTrade"] = async (tradeId, workspaceId, accountId, instrumentId, serverVersion) => {
+ if (!Number.isSafeInteger(serverVersion) || serverVersion < 0) throw new Error("Invalid server version.");
+ const db=await database(),tx=db.transaction(["legacyTradeMappings","outbox"],"readwrite");
+ const mappings=tx.objectStore("legacyTradeMappings"),outbox=tx.objectStore("outbox");
+ const mappingReq=mappings.get(tradeId);
+ mappingReq.onsuccess=()=>{
+  const mapping=mappingReq.result as LegacyTradeMapping|undefined;
+  if(!mapping){tx.abort();return;}
+  if(mapping.workspaceId!==workspaceId){tx.abort();return;}
+  const eventsReq=outbox.index("entityId").getAll(tradeId);
+  eventsReq.onsuccess=()=>{
+   const events=(eventsReq.result as PendingChange[]).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+   if(!events.length){tx.abort();return;}
+   for(const event of events)outbox.delete(event.id);
+   const latest=events[0];
+   outbox.put({...latest,id:newOutboxId(),createdAt:new Date().toISOString()});
+   mappings.put({...mapping,accountId,instrumentId,serverVersion,updatedAt:new Date().toISOString()});
+  };
+ };
+ try{await done(tx);}catch{throw new Error("Could not safely rebase the pending local trade. Its queued data was left unchanged.");}
+};
+
+export const resolveRemoteTrade: JournalStorage["resolveRemoteTrade"] = async remote => {
+ const reason=remoteTradeConflictReason(remote);
+ if(reason)throw new Error("Remote trade cannot safely replace the local entry: "+reason);
+ const db=await database(),tx=db.transaction(["trades","outbox","legacyTradeMappings"],"readwrite");
+ const trades=tx.objectStore("trades"),outbox=tx.objectStore("outbox"),mappings=tx.objectStore("legacyTradeMappings");
+ const req=outbox.index("entityId").getAllKeys(remote.id);
+ req.onsuccess=()=>{
+  for(const key of req.result)outbox.delete(key);
+  if(remote.deleted_at)trades.delete(remote.id);
+  else{
+   const previousReq=trades.get(remote.id);
+   previousReq.onsuccess=()=>{
+    const previous=previousReq.result as JournalTrade|undefined;
+    trades.put({id:remote.id,symbol:remote.symbol,side:remote.side==="long"?"Long":"Short",entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),quantity:String(remote.quantity),createdAt:remote.opened_at,syncState:"synced"} satisfies JournalTrade);
+   };
+  }
+  mappings.put({tradeId:remote.id,workspaceId:remote.workspace_id,accountId:remote.account_id,instrumentId:remote.instrument_id,updatedAt:new Date().toISOString(),serverVersion:remote.version});
+ };
  await done(tx);
 };

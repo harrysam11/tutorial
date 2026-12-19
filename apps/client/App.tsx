@@ -6,6 +6,8 @@ import { randomUUID } from "expo-crypto";
 import { loadTrades, saveTrade, deleteTrade, mergeTrades } from "./src/storage";
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
+import CloudSyncPanel from "./src/CloudSyncPanel";
+import { calculateJournalStats } from "./src/analytics";
 import type { JournalTrade, Side } from "./src/storage.types";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
@@ -28,6 +30,7 @@ function Field(props: {
 
 export default function App() {
   const [trades, setTrades] = useState<JournalTrade[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [symbol, setSymbol] = useState("XAUUSD");
@@ -68,6 +71,9 @@ export default function App() {
 
   const totalTrades = useMemo(() => trades.length, [trades]);
   const pendingTrades = useMemo(() => trades.filter(trade => trade.syncState === "pending").length, [trades]);
+  // Count-based analytics only; monetary P&L requires instrument specifications and fees.
+  const journalStats = useMemo(() => calculateJournalStats(trades), [trades]);
+  const winRate = journalStats.winRate === null ? "—" : journalStats.winRate + "%";
 
   async function addOrUpdateTrade() {
     const cleanSymbol = symbol.trim().toUpperCase();
@@ -159,15 +165,18 @@ export default function App() {
           <View><Text style={styles.eyebrow}>TRADING JOURNAL & ANALYTICS</Text><Text style={styles.brand}>SamFXBook</Text></View>
           <View style={styles.localBadge}><Text style={styles.localBadgeText}>OFFLINE READY</Text></View>
         </View>
-        <AuthPanel />
+        <AuthPanel onWorkspaceReady={setWorkspaceId} />
+        <CloudSyncPanel trades={trades} workspaceId={workspaceId} onTradesChanged={refreshTrades} />
         <View style={styles.hero}>
           <Text style={styles.heroEyebrow}>YOUR TRADING WORKSPACE</Text>
           <Text style={styles.heroTitle}>Trade with clarity.</Text>
           <Text style={styles.heroCopy}>Record every decision. Review performance. Improve your process.</Text>
           <View style={styles.metrics}>
             <View style={styles.metric}><Text style={styles.metricValue}>{totalTrades}</Text><Text style={styles.metricLabel}>Journal entries</Text></View>
-            <View style={styles.metric}><Text style={styles.metricValue}>—</Text><Text style={styles.metricLabel}>Net P&L</Text></View>
-            <View style={styles.metric}><Text style={styles.metricValue}>—</Text><Text style={styles.metricLabel}>Win rate</Text></View>
+            <View style={styles.metric}><Text style={styles.metricValue}>{journalStats.closedEntries}</Text><Text style={styles.metricLabel}>Closed entries</Text></View>
+            <View style={styles.metric}><Text style={styles.metricValue}>{journalStats.openEntries}</Text><Text style={styles.metricLabel}>Open entries</Text></View>
+            <View style={styles.metric}><Text style={styles.metricValue}>{journalStats.unclassifiedEntries}</Text><Text style={styles.metricLabel}>Needs review</Text></View>
+            <View style={styles.metric}><Text style={styles.metricValue}>{winRate}</Text><Text style={styles.metricLabel}>Win rate</Text></View>
           </View>
         </View>
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
@@ -237,7 +246,7 @@ export default function App() {
           <Text style={styles.backupWarning}>The backup is encrypted; the live local database is not separately encrypted at rest and relies on device/browser storage protections. Your passphrase is never stored or sent. If you lose it, this backup cannot be decrypted. Keep a separate copy of the passphrase.</Text>
         </View>
         <Text style={styles.footer}>SamFXBook 2.0 · Offline-first journal · No trade execution</Text>
-        <Text style={styles.disclaimer}>Your journal is saved locally. {pendingTrades} entr{pendingTrades === 1 ? "y is" : "ies are"} waiting for cloud sync. Cloud synchronization is not enabled yet.</Text>
+        <Text style={styles.disclaimer}>Your journal is saved locally. {pendingTrades} entr{pendingTrades === 1 ? "y is" : "ies are"} waiting for cloud sync. Cloud sync is optional; sign in and map trades to a workspace to enable it.</Text>
         {Platform.OS === "web" ? <Text style={styles.webHint}>Web offline support requires one successful online visit and browser storage enabled. Do not clear site data before exporting a backup.</Text> : null}
       </ScrollView>
     </SafeAreaView>
