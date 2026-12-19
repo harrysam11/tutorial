@@ -20,6 +20,16 @@ export type LegacyTradeMapping = {
   serverVersion?: number;
 };
 
+export type RemoteJournalTrade = {
+  id: string; workspace_id: string; account_id: string; instrument_id: string;
+  side: "long" | "short"; status: "open" | "closed" | "cancelled";
+  opened_at: string; closed_at: string | null; entry_price: string | number;
+  exit_price: string | number | null; quantity: string | number; version: number;
+  deleted_at: string | null;
+};
+
+export type RemoteMergeResult = { applied: number; conflicts: string[] };
+
 export type PendingChange = {
   id: string;
   entityId: string;
@@ -37,4 +47,5 @@ export type JournalStorage = {
   markChangesSynced(ids: string[]): Promise<void>;
   getLegacyTradeMappings(): Promise<LegacyTradeMapping[]>;
   saveLegacyTradeMapping(mapping: LegacyTradeMapping): Promise<void>;
+  mergeRemoteTrades(trades: RemoteJournalTrade[]): Promise<RemoteMergeResult>;
 };

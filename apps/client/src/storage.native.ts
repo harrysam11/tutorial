@@ -1,6 +1,6 @@
 import * as SQLite from "expo-sqlite";
 import { randomUUID } from "expo-crypto";
-import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange } from "./storage.types";
+import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteMergeResult } from "./storage.types";
 const DATABASE_NAME = "samfxbook-local.db";
 let databasePromise: ReturnType<typeof SQLite.openDatabaseAsync> | undefined;
 async function database() {
@@ -87,4 +87,50 @@ export const saveLegacyTradeMapping: JournalStorage["saveLegacyTradeMapping"] = 
     "INSERT INTO legacy_trade_mappings(trade_id, workspace_id, account_id, instrument_id, updated_at, server_version) VALUES(?,?,?,?,?,?) ON CONFLICT(trade_id) DO UPDATE SET workspace_id=excluded.workspace_id, account_id=excluded.account_id, instrument_id=excluded.instrument_id, updated_at=excluded.updated_at, server_version=excluded.server_version",
     mapping.tradeId, mapping.workspaceId, mapping.accountId, mapping.instrumentId, mapping.updatedAt, mapping.serverVersion ?? 0
   );
+};
+
+export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remoteTrades => {
+  const db = await database();
+  let applied = 0;
+  const conflicts: string[] = [];
+  await db.withTransactionAsync(async () => {
+    for (const remote of remoteTrades) {
+      const pending = await db.getFirstAsync<{count:number}>(
+        "SELECT COUNT(*) AS count FROM sync_outbox WHERE entity_id = ?", remote.id
+      );
+      if ((pending?.count ?? 0) > 0) {
+        conflicts.push(remote.id);
+        continue;
+      }
+      if (remote.deleted_at) {
+        await db.runAsync("DELETE FROM journal_trades WHERE id = ?", remote.id);
+      } else {
+        const local: JournalTrade = {
+          id: remote.id,
+          symbol: (await db.getFirstAsync<{symbol:string}>("SELECT json_extract(payload,'$.symbol') AS symbol FROM journal_trades WHERE id=?",remote.id))?.symbol ?? remote.id,
+          side: remote.side === "long" ? "Long" : "Short",
+          entry: String(remote.entry_price),
+          exit: remote.exit_price === null ? "" : String(remote.exit_price),
+          quantity: String(remote.quantity),
+          createdAt: remote.opened_at,
+          syncState: "synced"
+        };
+        const previous = await db.getFirstAsync<{payload:string}>("SELECT payload FROM journal_trades WHERE id=?",remote.id);
+        if (previous) {
+          const old = JSON.parse(previous.payload) as JournalTrade;
+          local.symbol = old.symbol;
+        }
+        await db.runAsync(
+          "INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,created_at=excluded.created_at,sync_state='synced'",
+          local.id, JSON.stringify(local), local.createdAt
+        );
+      }
+      await db.runAsync(
+        "INSERT INTO legacy_trade_mappings(trade_id,workspace_id,account_id,instrument_id,updated_at,server_version) VALUES(?,?,?,?,?,?) ON CONFLICT(trade_id) DO UPDATE SET workspace_id=excluded.workspace_id,account_id=excluded.account_id,instrument_id=excluded.instrument_id,updated_at=excluded.updated_at,server_version=excluded.server_version",
+        remote.id,remote.workspace_id,remote.account_id,remote.instrument_id,new Date().toISOString(),remote.version
+      );
+      applied++;
+    }
+  });
+  return { applied, conflicts };
 };

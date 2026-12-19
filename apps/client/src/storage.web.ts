@@ -1,4 +1,4 @@
-import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange } from "./storage.types";
+import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteMergeResult } from "./storage.types";
 const NAME="samfxbook-local"; const VERSION=3; let dbPromise:Promise<IDBDatabase>|undefined;
 function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
 function database():Promise<IDBDatabase>{
@@ -80,4 +80,34 @@ export const getLegacyTradeMappings: JournalStorage["getLegacyTradeMappings"] = 
 
 export const saveLegacyTradeMapping: JournalStorage["saveLegacyTradeMapping"] = async mapping => {
  const tx=(await database()).transaction("legacyTradeMappings","readwrite");tx.objectStore("legacyTradeMappings").put(mapping);await done(tx);
+};
+
+export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remoteTrades => {
+ const db=await database(),tx=db.transaction(["trades","outbox","legacyTradeMappings"],"readwrite");
+ const trades=tx.objectStore("trades"),outbox=tx.objectStore("outbox"),mappings=tx.objectStore("legacyTradeMappings");
+ let applied=0;const conflicts:string[]=[];
+ for(const remote of remoteTrades){
+  const req=outbox.index("entityId").count(remote.id);
+  req.onsuccess=()=>{
+   if(req.result>0){conflicts.push(remote.id);return;}
+   if(remote.deleted_at){trades.delete(remote.id);}
+   else{
+    const get=trades.get(remote.id);
+    get.onsuccess=()=>{
+     const previous=get.result as JournalTrade|undefined;
+     const local:JournalTrade={
+      id:remote.id,symbol:previous?.symbol??remote.id,
+      side:remote.side==="long"?"Long":"Short",
+      entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),
+      quantity:String(remote.quantity),createdAt:remote.opened_at,syncState:"synced"
+     };
+     trades.put(local);
+    };
+   }
+   mappings.put({tradeId:remote.id,workspaceId:remote.workspace_id,accountId:remote.account_id,instrumentId:remote.instrument_id,updatedAt:new Date().toISOString(),serverVersion:remote.version});
+   applied++;
+  };
+ }
+ await done(tx);
+ return {applied,conflicts};
 };
