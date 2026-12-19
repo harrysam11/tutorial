@@ -8,6 +8,7 @@ import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
 import { calculateJournalStats, calculateOutcomeBreakdowns } from "./src/analytics";
+import { parseTradeCsv } from "./src/csv-import";
 import type { JournalTrade, Side } from "./src/storage.types";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
@@ -45,6 +46,8 @@ export default function App() {
   const [backupText, setBackupText] = useState("");
   const [restoreText, setRestoreText] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
+  const [csvText, setCsvText] = useState("");
+  const [csvPreview, setCsvPreview] = useState<JournalTrade[] | null>(null);
 
   async function refreshTrades() {
     const rows = await loadTrades();
@@ -128,6 +131,33 @@ export default function App() {
       setMessage("Entry removed from this device and a deletion was queued for future sync.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not delete this entry.");
+    }
+  }
+
+  function previewCsvImport() {
+    try {
+      const parsed = parseTradeCsv(csvText, () => randomUUID());
+      setCsvPreview(parsed);
+      setMessage(`CSV validated: ${parsed.length} trade entr${parsed.length === 1 ? "y" : "ies"} ready to import. Nothing has been saved yet.`);
+    } catch (error) {
+      setCsvPreview(null);
+      setMessage(error instanceof Error ? error.message : "CSV could not be validated.");
+    }
+  }
+
+  async function importCsvTrades() {
+    if (!csvPreview?.length) return;
+    setBackupBusy(true);
+    try {
+      const count = await mergeTrades(csvPreview);
+      await refreshTrades();
+      setCsvText("");
+      setCsvPreview(null);
+      setMessage(`CSV import complete: ${count} new entr${count === 1 ? "y was" : "ies were"} saved locally and queued for sync.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "CSV import failed; local entries were not changed.");
+    } finally {
+      setBackupBusy(false);
     }
   }
 
@@ -254,6 +284,21 @@ export default function App() {
               </View>
             ))
           }
+        </View>
+        <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>CSV trade import</Text><Text style={styles.sectionSubtitle}>Import a validated journal CSV into this device.</Text></View></View>
+        <View style={styles.panel}>
+          <Text style={styles.label}>Paste CSV content</Text>
+          <TextInput multiline value={csvText} onChangeText={value => { setCsvText(value); setCsvPreview(null); }} placeholder={"symbol,side,entry,exit,quantity,createdAt\\nXAUUSD,long,2000,2010,0.1,2026-01-02T10:00:00.000Z"} placeholderTextColor="#7f8a9b" style={[styles.input, styles.backupText]} autoCapitalize="none" />
+          <Text style={styles.backupWarning}>Required headers: symbol, side, entry, exit, quantity. Optional: createdAt (ISO date). Leave exit blank for an open trade. Broker-specific exports, fees, partial fills and monetary P&L are not inferred.</Text>
+          <Pressable accessibilityRole="button" disabled={backupBusy || !csvText.trim()} onPress={previewCsvImport} style={[styles.secondaryButton, (backupBusy || !csvText.trim()) && styles.disabledButton]}>
+            <Text style={styles.secondaryButtonText}>Validate CSV preview</Text>
+          </Pressable>
+          {csvPreview ? <>
+            <Text style={styles.message}>{csvPreview.length} valid rows. Review the CSV source before importing; this step has not changed your journal.</Text>
+            <Pressable accessibilityRole="button" disabled={backupBusy} onPress={importCsvTrades} style={[styles.primaryButton, backupBusy && styles.disabledButton]}>
+              <Text style={styles.primaryButtonText}>{backupBusy ? "Importing…" : "Import validated trades"}</Text>
+            </Pressable>
+          </> : null}
         </View>
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Encrypted backup & restore</Text><Text style={styles.sectionSubtitle}>Protect local journal data independently of cloud sync.</Text></View></View>
         <View style={styles.panel}>
