@@ -10,6 +10,13 @@ async function database() {
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS journal_trades (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, sync_state TEXT NOT NULL CHECK(sync_state IN ('pending','synced')));
       CREATE INDEX IF NOT EXISTS journal_trades_created_at ON journal_trades(created_at DESC);
+      CREATE TABLE IF NOT EXISTS trade_executions (
+        id TEXT PRIMARY KEY NOT NULL,
+        trade_id TEXT NOT NULL REFERENCES journal_trades(id) ON DELETE CASCADE,
+        payload TEXT NOT NULL,
+        occurred_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS trade_executions_trade_time ON trade_executions(trade_id, occurred_at);
       CREATE TABLE IF NOT EXISTS sync_outbox (id TEXT PRIMARY KEY NOT NULL, entity_id TEXT NOT NULL, operation TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS sync_outbox_created_at ON sync_outbox(created_at ASC);
       CREATE TABLE IF NOT EXISTS legacy_trade_mappings (trade_id TEXT PRIMARY KEY NOT NULL, workspace_id TEXT NOT NULL, account_id TEXT NOT NULL, instrument_id TEXT NOT NULL, updated_at TEXT NOT NULL, server_version INTEGER NOT NULL DEFAULT 0);
@@ -37,6 +44,7 @@ export const saveTrade: JournalStorage["saveTrade"] = async trade => {
 export const deleteTrade: JournalStorage["deleteTrade"] = async id => {
   const db=await database(); const now=new Date().toISOString();
   await db.withTransactionAsync(async()=>{
+    await db.runAsync("DELETE FROM trade_executions WHERE trade_id=?",id);
     await db.runAsync("DELETE FROM journal_trades WHERE id=?",id);
     await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",id);
     await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.delete',?,?)","outbox-"+randomUUID(),id,JSON.stringify({id}),now);
@@ -163,4 +171,27 @@ export const resolveRemoteTrade: JournalStorage["resolveRemoteTrade"] = async re
     }
     await db.runAsync("INSERT INTO legacy_trade_mappings(trade_id,workspace_id,account_id,instrument_id,updated_at,server_version) VALUES(?,?,?,?,?,?) ON CONFLICT(trade_id) DO UPDATE SET workspace_id=excluded.workspace_id,account_id=excluded.account_id,instrument_id=excluded.instrument_id,updated_at=excluded.updated_at,server_version=excluded.server_version",remote.id,remote.workspace_id,remote.account_id,remote.instrument_id,new Date().toISOString(),remote.version);
   });
+};
+
+
+export const loadExecutions: JournalStorage["loadExecutions"] = async tradeId => {
+  const db = await database();
+  const rows = tradeId
+    ? await db.getAllAsync<{payload:string}>("SELECT payload FROM trade_executions WHERE trade_id=? ORDER BY occurred_at ASC, id ASC", tradeId)
+    : await db.getAllAsync<{payload:string}>("SELECT payload FROM trade_executions ORDER BY occurred_at ASC, id ASC");
+  return rows.map(row => JSON.parse(row.payload) as import("./storage.types").TradeExecution);
+};
+
+export const saveExecution: JournalStorage["saveExecution"] = async execution => {
+  const db = await database();
+  const parent = await db.getFirstAsync<{id:string}>("SELECT id FROM journal_trades WHERE id=?", execution.tradeId);
+  if (!parent) throw new Error("Save the parent journal trade before adding executions.");
+  await db.runAsync(
+    "INSERT INTO trade_executions(id,trade_id,payload,occurred_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET trade_id=excluded.trade_id,payload=excluded.payload,occurred_at=excluded.occurred_at",
+    execution.id, execution.tradeId, JSON.stringify(execution), execution.occurredAt
+  );
+};
+
+export const deleteExecution: JournalStorage["deleteExecution"] = async id => {
+  await (await database()).runAsync("DELETE FROM trade_executions WHERE id=?", id);
 };

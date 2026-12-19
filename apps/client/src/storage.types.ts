@@ -11,6 +11,19 @@ export type JournalTrade = {
   syncState: "pending" | "synced";
 };
 
+export type TradeExecution = {
+  id: string;
+  tradeId: string;
+  action: "open" | "close" | "adjustment";
+  occurredAt: string;
+  quantity: string;
+  price: string;
+  feeAmount: string;
+  feeCurrency: string;
+  feeToAccountRate: string | null;
+  source: "manual" | "csv_import" | "broker_read_only";
+};
+
 export type LegacyTradeMapping = {
   tradeId: string;
   workspaceId: string;
@@ -40,6 +53,9 @@ export type PendingChange = {
 
 export type JournalStorage = {
   loadTrades(): Promise<JournalTrade[]>;
+  loadExecutions(tradeId?: string): Promise<TradeExecution[]>;
+  saveExecution(execution: TradeExecution): Promise<void>;
+  deleteExecution(id: string): Promise<void>;
   saveTrade(trade: JournalTrade): Promise<void>;
   deleteTrade(id: string): Promise<void>;
   mergeTrades(trades: JournalTrade[]): Promise<number>;

@@ -1,6 +1,6 @@
 import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteMergeResult } from "./storage.types";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
-const NAME="samfxbook-local"; const VERSION=3; let dbPromise:Promise<IDBDatabase>|undefined;
+const NAME="samfxbook-local"; const VERSION=4; let dbPromise:Promise<IDBDatabase>|undefined;
 function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
 function database():Promise<IDBDatabase>{
  if(typeof indexedDB==="undefined")return Promise.reject(new Error("IndexedDB is unavailable in this browser."));
@@ -9,6 +9,7 @@ function database():Promise<IDBDatabase>{
   request.onupgradeneeded=()=>{
    const db=request.result;
    if(!db.objectStoreNames.contains("legacyTradeMappings"))db.createObjectStore("legacyTradeMappings",{keyPath:"tradeId"});
+   if(!db.objectStoreNames.contains("executions")){const s=db.createObjectStore("executions",{keyPath:"id"});s.createIndex("tradeId","tradeId");s.createIndex("occurredAt","occurredAt");}
    if(!db.objectStoreNames.contains("trades")){const s=db.createObjectStore("trades",{keyPath:"id"});s.createIndex("createdAt","createdAt");}
    if(!db.objectStoreNames.contains("outbox")){const s=db.createObjectStore("outbox",{keyPath:"id"});s.createIndex("createdAt","createdAt");s.createIndex("entityId","entityId");}
    else {const s=request.transaction!.objectStore("outbox");if(!s.indexNames.contains("entityId"))s.createIndex("entityId","entityId");}
@@ -36,6 +37,8 @@ export const saveTrade:JournalStorage["saveTrade"]=async trade=>{
 export const deleteTrade:JournalStorage["deleteTrade"]=async id=>{
  const db=await database(),tx=db.transaction(["trades","outbox"],"readwrite");
  tx.objectStore("trades").delete(id);
+ const executionReq=tx.objectStore("executions").index("tradeId").getAllKeys(id);
+ executionReq.onsuccess=()=>{for(const key of executionReq.result)tx.objectStore("executions").delete(key);};
  replaceOutbox(tx.objectStore("outbox"),id,{id:newOutboxId(),entityId:id,operation:"trade.delete",payload:JSON.stringify({id}),createdAt:new Date().toISOString()});
  await done(tx);
 };
@@ -154,5 +157,33 @@ export const resolveRemoteTrade: JournalStorage["resolveRemoteTrade"] = async re
   }
   mappings.put({tradeId:remote.id,workspaceId:remote.workspace_id,accountId:remote.account_id,instrumentId:remote.instrument_id,updatedAt:new Date().toISOString(),serverVersion:remote.version});
  };
+ await done(tx);
+};
+
+
+export const loadExecutions: JournalStorage["loadExecutions"] = async tradeId => {
+ const db=await database(),tx=db.transaction("executions","readonly"),store=tx.objectStore("executions");
+ const req=tradeId?store.index("tradeId").getAll(tradeId):store.getAll();
+ const rows=await new Promise<import("./storage.types").TradeExecution[]>((resolve,reject)=>{
+  req.onsuccess=()=>resolve(req.result as import("./storage.types").TradeExecution[]);
+  req.onerror=()=>reject(req.error??new Error("Could not load trade executions."));
+ });
+ await done(tx);
+ return rows.sort((a,b)=>a.occurredAt.localeCompare(b.occurredAt)||a.id.localeCompare(b.id));
+};
+
+export const saveExecution: JournalStorage["saveExecution"] = async execution => {
+ const db=await database(),tx=db.transaction(["trades","executions"],"readwrite");
+ const parentReq=tx.objectStore("trades").get(execution.tradeId);
+ parentReq.onsuccess=()=>{
+  if(!parentReq.result){tx.abort();return;}
+  tx.objectStore("executions").put(execution);
+ };
+ try{await done(tx);}catch{throw new Error("Save the parent journal trade before adding executions.");}
+};
+
+export const deleteExecution: JournalStorage["deleteExecution"] = async id => {
+ const db=await database(),tx=db.transaction("executions","readwrite");
+ tx.objectStore("executions").delete(id);
  await done(tx);
 };
