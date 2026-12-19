@@ -3,7 +3,7 @@ import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import type { Session } from "@supabase/supabase-js";
 import { createPersonalWorkspace, currentSession, onSessionChange, signInWithPassword, signOut } from "./supabase";
 
-export default function AuthPanel() {
+export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (workspaceId: string) => void }) {
   const [session,setSession]=useState<Session|null>(null);
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
@@ -39,7 +39,7 @@ export default function AuthPanel() {
     session ? <>
       <Text style={{color:"#c5d5e6",fontSize:12,marginTop:12}}>Signed in as {session.user.email ?? session.user.id}</Text>
       <TextInput value={workspaceName} onChangeText={setWorkspaceName} placeholder="Workspace name" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:10,marginTop:10}}/>
-      <Pressable disabled={busy||!!workspaceId} onPress={()=>run(async()=>{const id=await createPersonalWorkspace(workspaceName);setWorkspaceId(id);setNotice("Personal workspace created. Cloud trade sync is not connected yet.");})} style={{backgroundColor:"#23476a",padding:12,borderRadius:9,alignItems:"center",marginTop:10,opacity:busy||workspaceId?0.55:1}}>
+      <Pressable disabled={busy||!!workspaceId} onPress={()=>run(async()=>{const id=await createPersonalWorkspace(workspaceName);setWorkspaceId(id);onWorkspaceReady?.(id);setNotice("Personal workspace created. Cloud trade sync is not connected yet.");})} style={{backgroundColor:"#23476a",padding:12,borderRadius:9,alignItems:"center",marginTop:10,opacity:busy||workspaceId?0.55:1}}>
         <Text style={{color:"#e5f3ff",fontWeight:"800",fontSize:12}}>{workspaceId?"Workspace created":"Create personal workspace"}</Text>
       </Pressable>
       {workspaceId?<Text selectable style={{color:"#a9c8e5",fontSize:10,marginTop:7}}>Workspace ID: {workspaceId}</Text>:null}

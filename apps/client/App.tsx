@@ -6,6 +6,7 @@ import { randomUUID } from "expo-crypto";
 import { loadTrades, saveTrade, deleteTrade, mergeTrades } from "./src/storage";
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
+import CloudSyncPanel from "./src/CloudSyncPanel";
 import type { JournalTrade, Side } from "./src/storage.types";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
@@ -28,6 +29,7 @@ function Field(props: {
 
 export default function App() {
   const [trades, setTrades] = useState<JournalTrade[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [symbol, setSymbol] = useState("XAUUSD");
@@ -159,7 +161,8 @@ export default function App() {
           <View><Text style={styles.eyebrow}>TRADING JOURNAL & ANALYTICS</Text><Text style={styles.brand}>SamFXBook</Text></View>
           <View style={styles.localBadge}><Text style={styles.localBadgeText}>OFFLINE READY</Text></View>
         </View>
-        <AuthPanel />
+        <AuthPanel onWorkspaceReady={setWorkspaceId} />
+        <CloudSyncPanel trades={trades} workspaceId={workspaceId} />
         <View style={styles.hero}>
           <Text style={styles.heroEyebrow}>YOUR TRADING WORKSPACE</Text>
           <Text style={styles.heroTitle}>Trade with clarity.</Text>
