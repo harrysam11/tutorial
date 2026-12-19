@@ -44,7 +44,9 @@ export function parseTradeCsv(
   const rows = recordsFromCsv(input);
   if (rows.length < 2) throw new Error("CSV needs a header and at least one trade row.");
   if (rows.length - 1 > MAX_ROWS) throw new Error("CSV exceeds the 10,000 trade import limit.");
-  const headers = rows[0].map(value => value.trim().toLowerCase());
+  const headerRow = rows[0];
+  if (!headerRow) throw new Error("CSV header row is missing.");
+  const headers = headerRow.map(value => value.trim().toLowerCase());
   const required = ["symbol", "side", "entry", "exit", "quantity"];
   for (const name of required) {
     if (!headers.includes(name)) throw new Error(`CSV is missing the required "${name}" column.`);
@@ -54,6 +56,7 @@ export function parseTradeCsv(
   const trades: JournalTrade[] = [];
   for (let i = 1; i < rows.length; i++) {
     const cells = rows[i];
+    if (!cells) throw new Error(`CSV row ${i + 1} is missing.`);
     if (cells.length !== headers.length) throw new Error(`CSV row ${i + 1} has ${cells.length} fields; expected ${headers.length}.`);
     const value = (name: string) => cells[index(name)]?.trim() ?? "";
     const symbol = value("symbol").toUpperCase();
