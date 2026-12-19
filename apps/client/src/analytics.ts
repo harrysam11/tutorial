@@ -21,9 +21,9 @@ export type OutcomeBreakdown = {
 };
 
 function decimalParts(value: string): { whole: string; fraction: string } {
-  if (!/^\\d+(?:\\.\\d+)?$/.test(value)) throw new Error("Invalid positive decimal value.");
+  if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error("Invalid positive decimal value.");
   const [whole = "0", fraction = ""] = value.split(".");
-  return { whole: whole.replace(/^0+(?=\\d)/, ""), fraction };
+  return { whole: whole.replace(/^0+(?=\d)/, ""), fraction };
 }
 
 /** Compare positive base-10 decimal strings exactly, without Number rounding. */
