@@ -12,14 +12,14 @@ The schema includes workspaces, memberships, trading accounts, instruments, jour
 
 The fourth migration adds nullable numeric `entry_price`, `exit_price`, and `quantity` columns to journal_trades and extends the RPC to persist those values. Existing rows are not backfilled with invented values. Closed legacy records retain a NULL `closed_at` when the source never recorded a close timestamp.
 
-Supabase security, performance and health checks currently report no warning findings. These platform checks do not replace authenticated integration tests.
+The latest Supabase platform checks completed for security, performance and health. The current informational performance findings are seven foreign keys without covering indexes and seven indexes reported unused. The unused-index findings are expected to be inconclusive while the project tables are empty; do not drop indexes based on this observation alone. Platform checks do not replace authenticated integration tests.
 
-**Migration reproducibility note:** all four versioned migration files are now present under `supabase/migrations/`. The first three were reconstructed from the live catalog and the previously retained RPC draft because their original SQL text was not preserved; they are marked in-file as reconstructed, not byte-for-byte originals. The fourth is the applied additive migration. These files reproduce the inspected live schema and policies, but a clean-project bootstrap has not yet been run against a disposable database, so treat that as a remaining release verification.
+**Migration reproducibility note:** all four versioned migration files are present under `supabase/migrations/`. The first three were reconstructed from the live catalog and the previously retained RPC draft because their original SQL text was not preserved; they are marked in-file as reconstructed, not byte-for-byte originals. The fourth is the applied additive migration. These files reproduce the inspected live schema and policies, but a clean-project bootstrap has not yet been run against a disposable database, so treat that as a remaining release verification.
 
 ## Client flow
 
 1. User signs in with Supabase Auth. The app uses only the publishable/anon key.
-2. The app restores the first workspace membership visible to the user, or creates a personal workspace.
+2. The app loads all workspace memberships and allows the user to select the active workspace or create another personal workspace.
 3. User explicitly creates/reuses a manual trading account and an instrument per symbol, declaring account base currency, asset class and quote currency, or enters existing IDs.
 4. The resulting workspace/account/instrument mapping is stored locally in SQLite or IndexedDB.
 5. The sync transport submits each immutable outbox event to `apply_trade_sync_event`.
@@ -45,8 +45,8 @@ The RPC returns `accepted` with the new version or `conflict` with the current s
 - Pull does not overwrite a local record while that entity has a pending outbox event.
 - Pull holds unsupported remote cancelled records, closed records without an exit price, incomplete financial values, and records whose instrument symbol cannot be resolved.
 - Version conflicts have explicit **Keep local & retry** and confirmed **Use server copy** actions. A deletion tombstone cannot be silently overwritten.
+- Unsupported remote records remain blocked from acceptance. Missing/invalid entry price or quantity and unsupported closed/cancelled states are not converted into fabricated values.
 - The simplified local model has no close timestamp, fees, partial fills, strategy/setup/notes, or full execution history. Those fields are not fabricated or silently derived.
-- Multiple workspace selection is not yet implemented; the app currently restores the first visible membership.
 
 ## Offline and recovery guarantees
 
@@ -54,8 +54,9 @@ The RPC returns `accepted` with the new version or `conflict` with the current s
 - SQLite/IndexedDB store an immutable outbox with unique event IDs.
 - Only accepted event IDs are removed from the outbox.
 - Network errors, malformed RPC responses and conflicts leave affected events queued.
-- Web app-shell caching requires one successful online visit; Android requires installation.
-- Browser/site-data clearing, storage eviction or uninstall can remove local data. Exported backups are encrypted; the live local database is not encrypted at rest.
+- Web app-shell caching requires one successful online visit; Android can work offline after installation.
+- Browser/site-data clearing, storage eviction or uninstall can remove local data. Exported backups are encrypted; the live SQLite/IndexedDB working database is not encrypted at rest.
+- Backup v1 exports journal trades, not the complete cloud workspace/account/instrument schema. Keep a separate database backup for cloud recovery.
 
 ## Financial and product boundaries
 
@@ -65,14 +66,19 @@ The RPC returns `accepted` with the new version or `conflict` with the current s
 - No broker credentials, signing keys, order placement, custody or withdrawals are part of this system.
 - P&L calculation remains restricted to explicitly configured calculation adapters.
 
-
 ## Explicit conflict resolution
 
 Version conflicts are surfaced with the local pending event and a freshly fetched server snapshot. No side is selected automatically.
 
 - **Keep local & retry** fetches the latest server version, updates the local workspace/account/instrument mapping to the server-owned references, creates a fresh outbox event UUID (the previous conflict receipt is immutable), and retries the local journal values against the new expected version. A server deletion tombstone cannot be overwritten through this action.
 - **Use server copy** requires a second confirmation, removes pending outbox events for that trade, and atomically applies the supported remote record and mapping locally. A server deletion tombstone removes the local row and pending event while retaining its version mapping.
-- Unsupported remote records remain blocked from acceptance. Missing/invalid entry price or quantity and unsupported closed/cancelled states are not converted into fabricated values.
 - If a remote record changes again during the retry, the conflict remains visible and must be reviewed again.
+- The local and remote resolution operations are implemented in both IndexedDB and SQLite storage adapters.
 
-The local and remote resolution operations are implemented in both IndexedDB and SQLite storage adapters. Device-level integration tests and multi-user authenticated tests remain release requirements.
+## Release verification still required
+
+1. Run the four migrations from an empty disposable Supabase database and compare the resulting schema, constraints, policies and RPC definitions with the live project. Do not replay migrations against the existing production project.
+2. Provision disposable authenticated test users and verify cross-user and cross-workspace read/write denial, membership-role enforcement, event replay/idempotency and version conflicts.
+3. Run Android SQLite and browser IndexedDB offline/reconnect tests, including interrupted uploads, tombstones, local pending edits and storage reload.
+4. Exercise encrypted backup/restore on both platforms, including wrong passphrase, tampered ciphertext, duplicate IDs and conflicting IDs.
+5. Verify the actual deployed web and Android builds with the configured environment and documented recovery process.
