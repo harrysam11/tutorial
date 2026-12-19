@@ -175,4 +175,8 @@ create trigger trades_version before update on public.journal_trades
 for each row execute function private.bump_trade_version();
 
 grant usage on schema public to anon, authenticated;
-grant all privileges on all tables in schema public to anon, authenticated;
+grant all privileges on table
+  public.workspaces, public.workspace_members, public.trading_accounts, public.instruments,
+  public.journal_trades, public.trade_executions, public.trade_tags, public.journal_trade_tags,
+  public.import_batches, public.sync_receipts
+to anon, authenticated;

@@ -10,8 +10,8 @@ create policy sync_receipts_select_own on public.sync_receipts
 create policy sync_receipts_insert_own on public.sync_receipts
   for insert to authenticated
   with check (user_id = (select auth.uid()) and private.has_workspace_role(workspace_id, array['owner','admin','editor']));
+revoke all on public.sync_receipts from anon, authenticated;
 grant select, insert on public.sync_receipts to authenticated;
-revoke update, delete on public.sync_receipts from anon, authenticated;
 
 create or replace function public.apply_trade_sync_event(p_event jsonb)
 returns jsonb
