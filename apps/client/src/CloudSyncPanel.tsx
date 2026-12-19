@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import type { JournalTrade, LegacyTradeMapping } from "./storage.types";
-import { getLegacyTradeMappings, saveLegacyTradeMapping, getPendingChanges } from "./storage";
-import { createSupabaseTransport, pullSupabaseTrades } from "./sync.supabase";
+import type { JournalTrade, LegacyTradeMapping, RemoteJournalTrade } from "./storage.types";
+import { getLegacyTradeMappings, saveLegacyTradeMapping, getPendingChanges, rebasePendingTrade, resolveRemoteTrade, loadTrades } from "./storage";
+import { createSupabaseTransport, pullSupabaseTrades, fetchSupabaseTrade } from "./sync.supabase";
 import { syncPendingChanges } from "./sync.engine";
 import { getSupabase } from "./supabase";
+import { remoteTradeConflictReason } from "./remote-trade-validation";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -14,6 +15,8 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
   const [instrumentIds,setInstrumentIds]=useState<Record<string,string>>({});
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
+  const [conflicts,setConflicts]=useState<Array<{eventId:string;entityId:string;reason:string;serverVersion?:number;remote:RemoteJournalTrade|null}>>([]);
+  const [confirmRemoteId,setConfirmRemoteId]=useState<string|null>(null);
   const [accountName,setAccountName]=useState("Manual Trading Account");
   const [baseCurrency,setBaseCurrency]=useState("");
   const [assetClasses,setAssetClasses]=useState<Record<string,string>>({});
@@ -106,8 +109,59 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
         createSupabaseTransport(workspaceId)
       );
       const pulled=await pullSupabaseTrades(workspaceId);
-      setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; pulled/updated "+pulled.applied+"; protected local conflicts "+pulled.conflicts.length+".");
+      const versionConflicts=await Promise.all(result.conflicts.map(async conflict=>{
+        if(conflict.reason!=="server_version_conflict")return {...conflict,remote:null};
+        try{return {...conflict,remote:await fetchSupabaseTrade(workspaceId,conflict.entityId)};}
+        catch{return {...conflict,remote:null};}
+      }));
+      setConflicts(versionConflicts);
+      setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; pulled/updated "+pulled.applied+"; protected local conflicts "+pulled.conflicts.length+". Review version conflicts below.");
     }catch(error){setNotice(error instanceof Error?error.message:"Cloud sync failed. Local entries remain saved.");}
+    finally{setBusy(false);}
+  }
+
+
+  async function keepLocalAndRetry(item: typeof conflicts[number]){
+    if(!workspaceId)return;
+    setBusy(true);
+    try{
+      const mapping=mappings[item.entityId];
+      if(!mapping)throw new Error("Map this trade to a workspace account and instrument before resolving it.");
+      if(item.remote?.deleted_at)throw new Error("The server has a deletion tombstone. Use the remote version or restore this as a separate new journal entry.");
+      const version=item.remote?.version??0;
+      const accountId=item.remote?.account_id??mapping.accountId;
+      const instrumentId=item.remote?.instrument_id??mapping.instrumentId;
+      await rebasePendingTrade(item.entityId,workspaceId,accountId,instrumentId,version);
+      const retry=await syncPendingChanges(
+        {getPendingChanges,markChangesSynced:(await import("./storage")).markChangesSynced},
+        createSupabaseTransport(workspaceId)
+      );
+      const latest=await fetchSupabaseTrade(workspaceId,item.entityId);
+      if(retry.conflicts.length){
+        setConflicts(old=>old.map(c=>c.entityId===item.entityId?{...c,remote:latest,serverVersion:latest?.version}:c));
+        setNotice("The server changed again before the retry completed. Review the refreshed conflict and choose again.");
+      }else{
+        setConflicts(old=>old.filter(c=>c.entityId!==item.entityId));
+        setNotice("Your local trade was retried against server version "+version+" and accepted.");
+      }
+      const rows=await getLegacyTradeMappings();
+      setMappings(Object.fromEntries(rows.map(row=>[row.tradeId,row])));
+    }catch(error){setNotice(error instanceof Error?error.message:"Could not safely retry the local trade.");}
+    finally{setBusy(false);}
+  }
+
+  async function useRemoteVersion(item: typeof conflicts[number]){
+    if(!item.remote||!workspaceId)return;
+    setBusy(true);
+    try{
+      await resolveRemoteTrade(item.remote);
+      setConflicts(old=>old.filter(c=>c.entityId!==item.entityId));
+      setConfirmRemoteId(null);
+      const [rows,localTrades]=await Promise.all([getLegacyTradeMappings(),loadTrades()]);
+      setMappings(Object.fromEntries(rows.map(row=>[row.tradeId,row])));
+      setNotice(item.remote.deleted_at?"Accepted the server deletion and removed the pending local change.":"Accepted the server copy and discarded the pending local change.");
+      // Parent owns the journal list; a subsequent app refresh/reload will reflect the resolved copy.
+    }catch(error){setNotice(error instanceof Error?error.message:"Could not apply the server copy.");}
     finally{setBusy(false);}
   }
 
@@ -134,6 +188,24 @@ export default function CloudSyncPanel({ trades, workspaceId }: { trades: Journa
         </View>
       </View>)}
       <Text style={{color:"#9aacc1",fontSize:10,marginTop:12}}>Mapped {mappedCount} of {trades.length} visible trades. Create accounts and instruments in Supabase first; copy their UUIDs from the table editor. Never reuse IDs from another workspace.</Text>
+
+      {conflicts.length>0?<View style={{borderTopWidth:1,borderTopColor:"#9b6b35",marginTop:14,paddingTop:12}}>
+        <Text style={{color:"#ffd28a",fontSize:13,fontWeight:"800"}}>Sync conflicts · {conflicts.length}</Text>
+        <Text style={{color:"#c6b18e",fontSize:10,lineHeight:15,marginTop:4}}>Nothing is overwritten automatically. Choose which copy should win for each server-version conflict. “Keep local” retries your queued entry against the latest server version. “Use server” discards the pending local change after confirmation.</Text>
+        {conflicts.map(item=><View key={item.entityId} style={{borderWidth:1,borderColor:"#6d5436",borderRadius:9,padding:10,marginTop:9}}>
+          <Text style={{color:"#f5e7d2",fontSize:11,fontWeight:"800"}}>Trade {item.entityId}</Text>
+          <Text style={{color:"#c6b18e",fontSize:10,marginTop:4}}>Reason: {item.reason}</Text>
+          {item.remote?<Text style={{color:"#c6b18e",fontSize:10,marginTop:4}}>Server: v{item.remote.version} · {item.remote.status} · {item.remote.symbol||"symbol unavailable"} · {item.remote.entry_price??"entry missing"} → {item.remote.exit_price??"open/unknown"} · qty {item.remote.quantity??"missing"}{item.remote.deleted_at?" · deleted":""}</Text>:<Text style={{color:"#c6b18e",fontSize:10,marginTop:4}}>No current server row was loaded. Keep local will retry at version 0; server copy cannot be accepted without a row.</Text>}
+          {item.reason==="server_version_conflict"?<View style={{flexDirection:"row",gap:8,marginTop:9}}>
+            <Pressable disabled={busy||!!item.remote?.deleted_at} onPress={()=>keepLocalAndRetry(item)} style={{flex:1,backgroundColor:"#315c47",padding:9,borderRadius:7,alignItems:"center",opacity:busy||item.remote?.deleted_at?0.5:1}}><Text style={{color:"#e8fff0",fontSize:10,fontWeight:"800"}}>Keep local & retry</Text></Pressable>
+            {item.remote&& !remoteTradeConflictReason(item.remote)?<Pressable disabled={busy} onPress={()=>setConfirmRemoteId(confirmRemoteId===item.entityId?null:item.entityId)} style={{flex:1,backgroundColor:"#6b3c38",padding:9,borderRadius:7,alignItems:"center",opacity:busy?0.5:1}}><Text style={{color:"#fff0ed",fontSize:10,fontWeight:"800"}}>{confirmRemoteId===item.entityId?"Cancel server choice":"Use server copy"}</Text></Pressable>:null}
+          </View>:<Text style={{color:"#c6b18e",fontSize:10,marginTop:7}}>Resolve the workspace/account/instrument mapping first, then sync again.</Text>}
+          {confirmRemoteId===item.entityId?<View style={{marginTop:8,padding:8,backgroundColor:"#2a2022",borderRadius:7}}>
+            <Text style={{color:"#ffe2dc",fontSize:10,lineHeight:15}}>Confirm: discard this trade’s pending local change and replace it with the server version? This cannot be undone except by restoring from a backup.</Text>
+            <Pressable disabled={busy} onPress={()=>useRemoteVersion(item)} style={{backgroundColor:"#8a3f39",padding:9,borderRadius:7,marginTop:7,alignItems:"center"}}><Text style={{color:"#fff",fontSize:10,fontWeight:"800"}}>Confirm and use server copy</Text></Pressable>
+          </View>:null}
+        </View>)}
+      </View>:null}
       <Pressable disabled={busy||trades.length===0} onPress={syncNow} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:13,opacity:busy||trades.length===0?0.5:1}}><Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{busy?"Working…":"Sync pending trades now"}</Text></Pressable>
     </>}
     {notice?<Text accessibilityLiveRegion="polite" style={{color:"#a9c8e5",fontSize:11,lineHeight:16,marginTop:10}}>{notice}</Text>:null}

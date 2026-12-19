@@ -124,3 +124,22 @@ export async function pullSupabaseTrades(workspaceId: string) {
   const { mergeRemoteTrades } = await import("./storage");
   return mergeRemoteTrades(remote);
 }
+
+export async function fetchSupabaseTrade(workspaceId: string, tradeId: string) {
+  if (!UUID.test(workspaceId) || !UUID.test(tradeId)) throw new Error("Invalid workspace or trade ID.");
+  const { data, error } = await getSupabase().from("journal_trades")
+    .select("id,workspace_id,account_id,instrument_id,side,status,opened_at,closed_at,entry_price,exit_price,quantity,version,deleted_at,instruments(symbol)")
+    .eq("workspace_id", workspaceId).eq("id", tradeId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const row=data as Record<string,unknown> & {instruments?:{symbol?:string}|null};
+  return {
+    id:String(row.id),symbol:row.instruments?.symbol??"",workspace_id:String(row.workspace_id),
+    account_id:String(row.account_id),instrument_id:String(row.instrument_id),
+    side:row.side as "long"|"short",status:row.status as "open"|"closed"|"cancelled",
+    opened_at:String(row.opened_at),closed_at:row.closed_at===null?null:String(row.closed_at),
+    entry_price:row.entry_price as string|number|null,exit_price:row.exit_price===null?null:row.exit_price as string|number,
+    quantity:row.quantity as string|number|null,version:Number(row.version),
+    deleted_at:row.deleted_at===null?null:String(row.deleted_at)
+  };
+}

@@ -5,6 +5,7 @@ import type { RemoteJournalTrade } from "./storage.types";
  * Missing financial values are not coerced to strings or replaced with defaults.
  */
 export function remoteTradeConflictReason(remote: RemoteJournalTrade): string | null {
+  if (remote.deleted_at) return null;
   if (!remote.symbol.trim()) return "missing_instrument_symbol";
   if (remote.status === "cancelled") return "unsupported_cancelled_trade";
   if (remote.entry_price === null || !Number.isFinite(Number(remote.entry_price)) || Number(remote.entry_price) <= 0) {

@@ -135,3 +135,32 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
   });
   return { applied, conflicts };
 };
+
+export const rebasePendingTrade: JournalStorage["rebasePendingTrade"] = async (tradeId, workspaceId, accountId, instrumentId, serverVersion) => {
+  if (!Number.isSafeInteger(serverVersion) || serverVersion < 0) throw new Error("Invalid server version.");
+  const db=await database();
+  await db.withTransactionAsync(async()=>{
+    const mapping=await db.getFirstAsync<LegacyTradeMapping>("SELECT trade_id AS tradeId,workspace_id AS workspaceId,account_id AS accountId,instrument_id AS instrumentId,updated_at AS updatedAt,server_version AS serverVersion FROM legacy_trade_mappings WHERE trade_id=?",tradeId);
+    if(!mapping || mapping.workspaceId!==workspaceId) throw new Error("Saved workspace mapping was not found; local queue was not changed.");
+    const latest=await db.getFirstAsync<PendingChange>("SELECT id,entity_id AS entityId,operation,payload,created_at AS createdAt FROM sync_outbox WHERE entity_id=? ORDER BY created_at DESC LIMIT 1",tradeId);
+    if(!latest) throw new Error("No pending local change exists for this trade.");
+    await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",tradeId);
+    await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,?,?,?)","outbox-"+randomUUID(),tradeId,latest.operation,latest.payload,new Date().toISOString());
+    await db.runAsync("UPDATE legacy_trade_mappings SET account_id=?,instrument_id=?,server_version=?,updated_at=? WHERE trade_id=?",accountId,instrumentId,serverVersion,new Date().toISOString(),tradeId);
+  });
+};
+
+export const resolveRemoteTrade: JournalStorage["resolveRemoteTrade"] = async remote => {
+  const reason=remoteTradeConflictReason(remote);
+  if(reason) throw new Error("Remote trade cannot safely replace the local entry: "+reason);
+  const db=await database();
+  await db.withTransactionAsync(async()=>{
+    await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",remote.id);
+    if(remote.deleted_at) await db.runAsync("DELETE FROM journal_trades WHERE id=?",remote.id);
+    else {
+      const local:JournalTrade={id:remote.id,symbol:remote.symbol,side:remote.side==="long"?"Long":"Short",entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),quantity:String(remote.quantity),createdAt:remote.opened_at,syncState:"synced"};
+      await db.runAsync("INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,created_at=excluded.created_at,sync_state='synced'",local.id,JSON.stringify(local),local.createdAt);
+    }
+    await db.runAsync("INSERT INTO legacy_trade_mappings(trade_id,workspace_id,account_id,instrument_id,updated_at,server_version) VALUES(?,?,?,?,?,?) ON CONFLICT(trade_id) DO UPDATE SET workspace_id=excluded.workspace_id,account_id=excluded.account_id,instrument_id=excluded.instrument_id,updated_at=excluded.updated_at,server_version=excluded.server_version",remote.id,remote.workspace_id,remote.account_id,remote.instrument_id,new Date().toISOString(),remote.version);
+  });
+};

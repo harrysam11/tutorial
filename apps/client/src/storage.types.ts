@@ -48,4 +48,6 @@ export type JournalStorage = {
   getLegacyTradeMappings(): Promise<LegacyTradeMapping[]>;
   saveLegacyTradeMapping(mapping: LegacyTradeMapping): Promise<void>;
   mergeRemoteTrades(trades: RemoteJournalTrade[]): Promise<RemoteMergeResult>;
+  rebasePendingTrade(tradeId: string, workspaceId: string, accountId: string, instrumentId: string, serverVersion: number): Promise<void>;
+  resolveRemoteTrade(trade: RemoteJournalTrade): Promise<void>;
 };
