@@ -20,10 +20,14 @@ jobs:
         run: |
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
           node -e 'const r=require(process.env.RUNNER_TEMP+"/npm-audit.json"); const v=r.metadata?.vulnerabilities??{}; console.log("npm audit:", JSON.stringify(v)); for (const [name, item] of Object.entries(r.vulnerabilities??{})) console.log(JSON.stringify({name,severity:item.severity,direct:item.isDirect,range:item.range,via:item.via,fixAvailable:item.fixAvailable,nodes:item.nodes}));'
+      - name: Enforce dependency audit
+        run: npm audit --audit-level=low
       - run: npm run typecheck
       - run: npm test
       - run: cargo test --manifest-path crates/finance-core/Cargo.toml
       - run: npx expo export --platform web --output-dir "$RUNNER_TEMP/samfxbook-web"
         working-directory: apps/client
-      - run: npx expo-doctor
+      - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/samfxbook-android"
+        working-directory: apps/client
+      - run: npx expo-doctor@1.21.9
         working-directory: apps/client
