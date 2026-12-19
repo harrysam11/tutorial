@@ -11,7 +11,7 @@ export type JournalTrade = {
   syncState: "pending" | "synced";
 };
 
-export type PendingChange = {
+export type LegacyTradeMapping = {\n  tradeId: string;\n  workspaceId: string;\n  accountId: string;\n  instrumentId: string;\n  updatedAt: string;\n};\n\nexport type PendingChange = {
   id: string;
   entityId: string;
   operation: "trade.upsert" | "trade.delete";
@@ -25,5 +25,5 @@ export type JournalStorage = {
   deleteTrade(id: string): Promise<void>;
   mergeTrades(trades: JournalTrade[]): Promise<number>;
   getPendingChanges(limit?: number): Promise<PendingChange[]>;
-  markChangesSynced(ids: string[]): Promise<void>;
+  markChangesSynced(ids: string[]): Promise<void>;\n  getLegacyTradeMappings(): Promise<LegacyTradeMapping[]>;\n  saveLegacyTradeMapping(mapping: LegacyTradeMapping): Promise<void>;
 };
