@@ -288,7 +288,7 @@ export default function App() {
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>CSV trade import</Text><Text style={styles.sectionSubtitle}>Import a validated journal CSV into this device.</Text></View></View>
         <View style={styles.panel}>
           <Text style={styles.label}>Paste CSV content</Text>
-          <TextInput multiline value={csvText} onChangeText={value => { setCsvText(value); setCsvPreview(null); }} placeholder={"symbol,side,entry,exit,quantity,createdAt\\nXAUUSD,long,2000,2010,0.1,2026-01-02T10:00:00.000Z"} placeholderTextColor="#7f8a9b" style={[styles.input, styles.backupText]} autoCapitalize="none" />
+          <TextInput multiline value={csvText} onChangeText={value => { setCsvText(value); setCsvPreview(null); }} placeholder={"symbol,side,entry,exit,quantity,createdAt\nXAUUSD,long,2000,2010,0.1,2026-01-02T10:00:00.000Z"} placeholderTextColor="#7f8a9b" style={[styles.input, styles.backupText]} autoCapitalize="none" />
           <Text style={styles.backupWarning}>Required headers: symbol, side, entry, exit, quantity. Optional: createdAt (ISO date). Leave exit blank for an open trade. Broker-specific exports, fees, partial fills and monetary P&L are not inferred.</Text>
           <Pressable accessibilityRole="button" disabled={backupBusy || !csvText.trim()} onPress={previewCsvImport} style={[styles.secondaryButton, (backupBusy || !csvText.trim()) && styles.disabledButton]}>
             <Text style={styles.secondaryButtonText}>Validate CSV preview</Text>
