@@ -1,5 +1,5 @@
 import type { SyncTransport, SyncTransportResult } from "./sync.engine";
-import type { JournalTrade, LegacyTradeMapping, PendingChange } from "./storage.types";
+import type { JournalTrade, LegacyTradeMapping, PendingChange, TradeExecution, RemoteExecution } from "./storage.types";
 import { getLegacyTradeMappings, saveLegacyTradeMapping } from "./storage";
 import { getSupabase } from "./supabase";
 
@@ -33,13 +33,45 @@ export function createSupabaseTransport(workspaceId: string): SyncTransport {
       const supabase = getSupabase();
 
       for (const change of changes) {
-        const mapping = mappings.get(change.entityId);
+        const executionChange = change.operation === "execution.upsert" || change.operation === "execution.delete";
+        const executionPayload = executionChange ? JSON.parse(change.payload) as Partial<TradeExecution> & { tradeId?: string } : null;
+        const mapping = mappings.get(executionChange ? String(executionPayload?.tradeId ?? "") : change.entityId);
         if (!mapping || mapping.workspaceId !== workspaceId) {
           conflicts.push({ eventId: change.id, entityId: change.entityId, reason: "explicit_workspace_account_instrument_mapping_required" });
           continue;
         }
 
         let payload: Record<string, unknown>;
+        if (change.operation === "execution.upsert" || change.operation === "execution.delete") {
+          const execution = executionPayload as Partial<TradeExecution> & { tradeId?: string };
+          if (!execution.tradeId) throw new Error("Execution sync payload has no parent trade ID.");
+          const executionEvent = {
+            event_id: eventUuid(change.id),
+            workspace_id: workspaceId,
+            entity_id: change.entityId,
+            operation: change.operation === "execution.delete" ? "delete" : "upsert",
+            payload: change.operation === "execution.delete" ? {} : {
+              trade_id: execution.tradeId, action: execution.action, occurred_at: execution.occurredAt,
+              quantity: execution.quantity, price: execution.price, fee_amount: execution.feeAmount,
+              fee_currency: execution.feeCurrency, fee_to_account_rate: execution.feeToAccountRate,
+              source: execution.source
+            }
+          };
+          const { data, error } = await supabase.rpc("apply_trade_execution_sync_event", { p_event: executionEvent });
+          if (error) throw new Error(error.message);
+          const result = data as RpcResult | null;
+          if (!result || result.event_id !== executionEvent.event_id || result.entity_id !== change.entityId) {
+            throw new Error("Execution sync RPC returned a malformed response; local data remains queued.");
+          }
+          if (result.status === "accepted") acceptedEventIds.push(change.id);
+          else if (result.status === "conflict") conflicts.push({
+            eventId: change.id, entityId: change.entityId, reason: "execution_server_conflict",
+            ...(typeof result.server_version === "number" ? {serverVersion:result.server_version} : {})
+          });
+          else throw new Error("Execution sync RPC returned an unknown status; local data remains queued.");
+          continue;
+        }
+
         if (change.operation === "trade.delete") {
           payload = { id: change.entityId };
         } else {
@@ -142,4 +174,16 @@ export async function fetchSupabaseTrade(workspaceId: string, tradeId: string) {
     quantity:row.quantity as string|number|null,version:Number(row.version),
     deleted_at:row.deleted_at===null?null:String(row.deleted_at)
   };
+}
+
+
+export async function pullSupabaseExecutions(workspaceId: string) {
+  if (!UUID.test(workspaceId)) throw new Error("Select a valid workspace before pulling executions.");
+  const { data, error } = await getSupabase().from("trade_executions")
+    .select("id,workspace_id,trade_id,action,occurred_at,quantity,price,fee_amount,fee_currency,fee_to_account_rate,source")
+    .eq("workspace_id", workspaceId);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as RemoteExecution[];
+  const { mergeRemoteExecutions } = await import("./storage");
+  return mergeRemoteExecutions(rows);
 }

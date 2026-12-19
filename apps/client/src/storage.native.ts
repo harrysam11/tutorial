@@ -1,6 +1,6 @@
 import * as SQLite from "expo-sqlite";
 import { randomUUID } from "expo-crypto";
-import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteMergeResult } from "./storage.types";
+import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteExecution, RemoteMergeResult, TradeExecution } from "./storage.types";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
 const DATABASE_NAME = "samfxbook-local.db";
 let databasePromise: ReturnType<typeof SQLite.openDatabaseAsync> | undefined;
@@ -184,14 +184,50 @@ export const loadExecutions: JournalStorage["loadExecutions"] = async tradeId =>
 
 export const saveExecution: JournalStorage["saveExecution"] = async execution => {
   const db = await database();
-  const parent = await db.getFirstAsync<{id:string}>("SELECT id FROM journal_trades WHERE id=?", execution.tradeId);
-  if (!parent) throw new Error("Save the parent journal trade before adding executions.");
-  await db.runAsync(
-    "INSERT INTO trade_executions(id,trade_id,payload,occurred_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET trade_id=excluded.trade_id,payload=excluded.payload,occurred_at=excluded.occurred_at",
-    execution.id, execution.tradeId, JSON.stringify(execution), execution.occurredAt
-  );
+  await db.withTransactionAsync(async () => {
+    const parent = await db.getFirstAsync<{id:string}>("SELECT id FROM journal_trades WHERE id=?", execution.tradeId);
+    if (!parent) throw new Error("Save the parent journal trade before adding executions.");
+    await db.runAsync(
+      "INSERT INTO trade_executions(id,trade_id,payload,occurred_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET trade_id=excluded.trade_id,payload=excluded.payload,occurred_at=excluded.occurred_at",
+      execution.id, execution.tradeId, JSON.stringify(execution), execution.occurredAt
+    );
+    await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?", execution.id);
+    await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'execution.upsert',?,?)",
+      "outbox-"+randomUUID(), execution.id, JSON.stringify(execution), new Date().toISOString());
+  });
 };
 
 export const deleteExecution: JournalStorage["deleteExecution"] = async id => {
-  await (await database()).runAsync("DELETE FROM trade_executions WHERE id=?", id);
+  const db=await database();
+  await db.withTransactionAsync(async()=>{
+    const row=await db.getFirstAsync<{payload:string}>("SELECT payload FROM trade_executions WHERE id=?",id);
+    if(!row)return;
+    const execution=JSON.parse(row.payload) as TradeExecution;
+    await db.runAsync("DELETE FROM trade_executions WHERE id=?",id);
+    await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",id);
+    await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'execution.delete',?,?)",
+      "outbox-"+randomUUID(),id,JSON.stringify({tradeId:execution.tradeId}),new Date().toISOString());
+  });
+};
+
+export const mergeRemoteExecutions: JournalStorage["mergeRemoteExecutions"] = async remoteRows => {
+  const db=await database(); let applied=0; const conflicts:string[]=[];
+  await db.withTransactionAsync(async()=>{
+    for(const remote of remoteRows){
+      const pending=await db.getFirstAsync<{count:number}>("SELECT COUNT(*) AS count FROM sync_outbox WHERE entity_id=?",remote.id);
+      if((pending?.count??0)>0){conflicts.push(remote.id);continue;}
+      const parent=await db.getFirstAsync<{id:string}>("SELECT id FROM journal_trades WHERE id=?",remote.trade_id);
+      if(!parent){conflicts.push(remote.id);continue;}
+      const execution:TradeExecution={
+        id:remote.id,tradeId:remote.trade_id,action:remote.action,occurredAt:remote.occurred_at,
+        quantity:String(remote.quantity),price:String(remote.price),feeAmount:String(remote.fee_amount),
+        feeCurrency:remote.fee_currency.trim(),feeToAccountRate:remote.fee_to_account_rate===null?null:String(remote.fee_to_account_rate),
+        source:remote.source
+      };
+      await db.runAsync("INSERT INTO trade_executions(id,trade_id,payload,occurred_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET trade_id=excluded.trade_id,payload=excluded.payload,occurred_at=excluded.occurred_at",
+        execution.id,execution.tradeId,JSON.stringify(execution),execution.occurredAt);
+      applied++;
+    }
+  });
+  return {applied,conflicts};
 };

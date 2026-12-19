@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { JournalTrade, LegacyTradeMapping, RemoteJournalTrade } from "./storage.types";
 import { getLegacyTradeMappings, saveLegacyTradeMapping, getPendingChanges, rebasePendingTrade, resolveRemoteTrade } from "./storage";
-import { createSupabaseTransport, pullSupabaseTrades, fetchSupabaseTrade } from "./sync.supabase";
+import { createSupabaseTransport, pullSupabaseTrades, pullSupabaseExecutions, fetchSupabaseTrade } from "./sync.supabase";
 import { syncPendingChanges } from "./sync.engine";
 import { getSupabase } from "./supabase";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
@@ -108,7 +108,7 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
         {getPendingChanges,markChangesSynced:(await import("./storage")).markChangesSynced},
         createSupabaseTransport(workspaceId)
       );
-      const pulled=await pullSupabaseTrades(workspaceId);
+      const pulled=await pullSupabaseTrades(workspaceId);\n      const pulledExecutions=await pullSupabaseExecutions(workspaceId);
       const versionConflicts=await Promise.all(result.conflicts.map(async conflict=>{
         if(conflict.reason!=="server_version_conflict")return {...conflict,remote:null};
         try{return {...conflict,remote:await fetchSupabaseTrade(workspaceId,conflict.entityId)};}
@@ -208,7 +208,7 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
           </View>:null}
         </View>)}
       </View>:null}
-      <Pressable disabled={busy||trades.length===0} onPress={syncNow} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:13,opacity:busy||trades.length===0?0.5:1}}><Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{busy?"Working…":"Sync pending trades now"}</Text></Pressable>
+      <Pressable disabled={busy||trades.length===0} onPress={syncNow} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:13,opacity:busy||trades.length===0?0.5:1}}><Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{busy?"Working…":"Sync pending trades & executions now"}</Text></Pressable>
     </>}
     {notice?<Text accessibilityLiveRegion="polite" style={{color:"#a9c8e5",fontSize:11,lineHeight:16,marginTop:10}}>{notice}</Text>:null}
   </View>;

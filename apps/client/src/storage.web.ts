@@ -1,4 +1,4 @@
-import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteMergeResult } from "./storage.types";
+import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteExecution, RemoteMergeResult, TradeExecution } from "./storage.types";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
 const NAME="samfxbook-local"; const VERSION=4; let dbPromise:Promise<IDBDatabase>|undefined;
 function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
@@ -173,17 +173,49 @@ export const loadExecutions: JournalStorage["loadExecutions"] = async tradeId =>
 };
 
 export const saveExecution: JournalStorage["saveExecution"] = async execution => {
- const db=await database(),tx=db.transaction(["trades","executions"],"readwrite");
+ const db=await database(),tx=db.transaction(["trades","executions","outbox"],"readwrite");
  const parentReq=tx.objectStore("trades").get(execution.tradeId);
  parentReq.onsuccess=()=>{
   if(!parentReq.result){tx.abort();return;}
   tx.objectStore("executions").put(execution);
+  replaceOutbox(tx.objectStore("outbox"),execution.id,{id:newOutboxId(),entityId:execution.id,operation:"execution.upsert",payload:JSON.stringify(execution),createdAt:new Date().toISOString()});
  };
  try{await done(tx);}catch{throw new Error("Save the parent journal trade before adding executions.");}
 };
 
 export const deleteExecution: JournalStorage["deleteExecution"] = async id => {
- const db=await database(),tx=db.transaction("executions","readwrite");
- tx.objectStore("executions").delete(id);
+ const db=await database(),tx=db.transaction(["executions","outbox"],"readwrite");
+ const store=tx.objectStore("executions"),req=store.get(id);
+ req.onsuccess=()=>{
+  const execution=req.result as TradeExecution|undefined;
+  if(!execution)return;
+  store.delete(id);
+  replaceOutbox(tx.objectStore("outbox"),id,{id:newOutboxId(),entityId:id,operation:"execution.delete",payload:JSON.stringify({tradeId:execution.tradeId}),createdAt:new Date().toISOString()});
+ };
  await done(tx);
+};
+
+export const mergeRemoteExecutions: JournalStorage["mergeRemoteExecutions"] = async remoteRows => {
+ const db=await database(),tx=db.transaction(["trades","executions","outbox"],"readwrite");
+ const trades=tx.objectStore("trades"),executions=tx.objectStore("executions"),outbox=tx.objectStore("outbox");
+ let applied=0;const conflicts:string[]=[];
+ for(const remote of remoteRows){
+  const pending=outbox.index("entityId").count(remote.id);
+  pending.onsuccess=()=>{
+   if(pending.result>0){conflicts.push(remote.id);return;}
+   const parent=trades.get(remote.trade_id);
+   parent.onsuccess=()=>{
+    if(!parent.result){conflicts.push(remote.id);return;}
+    const execution:TradeExecution={
+     id:remote.id,tradeId:remote.trade_id,action:remote.action,occurredAt:remote.occurred_at,
+     quantity:String(remote.quantity),price:String(remote.price),feeAmount:String(remote.fee_amount),
+     feeCurrency:remote.fee_currency.trim(),feeToAccountRate:remote.fee_to_account_rate===null?null:String(remote.fee_to_account_rate),
+     source:remote.source
+    };
+    executions.put(execution);applied++;
+   };
+  };
+ }
+ await done(tx);
+ return {applied,conflicts};
 };

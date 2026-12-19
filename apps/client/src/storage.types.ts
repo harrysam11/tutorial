@@ -41,12 +41,20 @@ export type RemoteJournalTrade = {
   deleted_at: string | null;
 };
 
+export type RemoteExecution = {
+  id: string; workspace_id: string; trade_id: string;
+  action: "open" | "close" | "adjustment"; occurred_at: string;
+  quantity: string | number; price: string | number;
+  fee_amount: string | number; fee_currency: string;
+  fee_to_account_rate: string | number | null;
+  source: "manual" | "csv_import" | "broker_read_only";
+};
 export type RemoteMergeResult = { applied: number; conflicts: string[] };
 
 export type PendingChange = {
   id: string;
   entityId: string;
-  operation: "trade.upsert" | "trade.delete";
+  operation: "trade.upsert" | "trade.delete" | "execution.upsert" | "execution.delete";
   payload: string;
   createdAt: string;
 };
@@ -64,6 +72,7 @@ export type JournalStorage = {
   getLegacyTradeMappings(): Promise<LegacyTradeMapping[]>;
   saveLegacyTradeMapping(mapping: LegacyTradeMapping): Promise<void>;
   mergeRemoteTrades(trades: RemoteJournalTrade[]): Promise<RemoteMergeResult>;
+  mergeRemoteExecutions(executions: RemoteExecution[]): Promise<RemoteMergeResult>;
   rebasePendingTrade(tradeId: string, workspaceId: string, accountId: string, instrumentId: string, serverVersion: number): Promise<void>;
   resolveRemoteTrade(trade: RemoteJournalTrade): Promise<void>;
 };
