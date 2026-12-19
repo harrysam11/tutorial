@@ -58,14 +58,15 @@ export default function App() {
   const [csvPreview, setCsvPreview] = useState<JournalTrade[] | null>(null);
 
   async function refreshTrades() {
-    const rows = await loadTrades();
+    const [rows, fills] = await Promise.all([loadTrades(), loadExecutions()]);
     setTrades(rows);
+    setExecutions(fills);
   }
 
   useEffect(() => {
     let active = true;
-    loadTrades().then(rows => {
-      if (active) setTrades(rows);
+    Promise.all([loadTrades(), loadExecutions()]).then(([rows, fills]) => {
+      if (active) { setTrades(rows); setExecutions(fills); }
     }).catch(error => {
       if (active) setMessage(error instanceof Error ? error.message : "Unable to load your local journal.");
     }).finally(() => {
@@ -310,7 +311,8 @@ export default function App() {
                     <Pressable onPress={() => confirmDelete(trade.id)}><Text style={styles.deleteText}>Confirm</Text></Pressable>
                     <Pressable onPress={() => setDeleteConfirmId(null)}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
                   </View> : <View style={styles.actionRow}>
-                    <Pressable onPress={() => beginEdit(trade)}><Text style={styles.actionText}>Edit</Text></Pressable>\n                    <Pressable onPress={() => setSelectedTradeId(trade.id)}><Text style={styles.actionText}>Executions ({executions.filter(item => item.tradeId === trade.id).length})</Text></Pressable>
+                    <Pressable onPress={() => beginEdit(trade)}><Text style={styles.actionText}>Edit</Text></Pressable>
+                    <Pressable onPress={() => setSelectedTradeId(trade.id)}><Text style={styles.actionText}>Executions ({executions.filter(item => item.tradeId === trade.id).length})</Text></Pressable>
                     <Pressable onPress={() => setDeleteConfirmId(trade.id)}><Text style={styles.deleteText}>Delete</Text></Pressable>
                   </View>}
                 </View>
