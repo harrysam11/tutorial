@@ -9,22 +9,34 @@ function recordsFromCsv(input: string): string[][] {
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  let quoteClosed = false;
+
   for (let i = 0; i < input.length; i++) {
     const char = input[i];
     if (quoted) {
       if (char === '"') {
         if (input[i + 1] === '"') { field += '"'; i++; }
-        else quoted = false;
+        else { quoted = false; quoteClosed = true; }
       } else field += char;
-    } else if (char === '"' && field.length === 0) quoted = true;
-    else if (char === ",") { row.push(field); field = ""; }
-    else if (char === "\n" || char === "\r") {
+      continue;
+    }
+
+    if (quoteClosed && char !== "," && char !== "\n" && char !== "\r") {
+      throw new Error("CSV contains unexpected characters after a closing quote.");
+    }
+    if (char === '"') {
+      if (field.length !== 0 || quoteClosed) throw new Error("CSV contains a quote in an invalid position.");
+      quoted = true;
+    } else if (char === ",") {
+      row.push(field); field = ""; quoteClosed = false;
+    } else if (char === "\n" || char === "\r") {
       if (char === "\r" && input[i + 1] === "\n") i++;
-      row.push(field); field = "";
+      row.push(field); field = ""; quoteClosed = false;
       if (row.some(value => value.trim() !== "")) rows.push(row);
       row = [];
     } else field += char;
   }
+
   if (quoted) throw new Error("CSV contains an unclosed quoted field.");
   row.push(field);
   if (row.some(value => value.trim() !== "")) rows.push(row);
