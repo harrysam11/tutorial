@@ -1,32 +1,50 @@
 # SamFXBook 2.0
 
-A multi-user trading journal and analytics platform for manual traders. Independent product; not Myfxbook.
-
-## Principles
-- Journal and analytics first; Expo + React Native for Android and web.
-- Rust financial core with decimal arithmetic and explicit instrument adapters.
-- Supabase Auth/PostgreSQL/Edge Functions planned for cloud sync.
-- Offline-first local writes, durable outbox, and conflict-aware sync.
-- Optional AI; no trade execution, custody, or withdrawals.
+An offline-first, multi-user trading journal and analytics app for manual traders. It is an independent product, not Myfxbook.
 
 ## Current implementation
-- [x] TypeScript decimal linear P&L foundation.
-- [x] Expo/React Native journal dashboard.
-- [x] Rust decimal financial-core crate and tests.
-- [x] Android SQLite and web IndexedDB local journal.
-- [x] Durable outbox for trade upserts and deletes.
-- [x] Local editing and deletion.
-- [x] Encrypted backup/restore: AES-256-GCM + PBKDF2-SHA256.
-- [x] Sync engine contract: immutable event IDs, explicit acknowledgements, and conflict-preserving queue behavior.
-- [x] Supabase workspace/RLS schema draft (review-only; not applied).
-- [x] Web service-worker app-shell cache (requires first online visit).
-- [ ] Verified Android/web builds and offline device/browser tests.
-- [ ] Rust bindings and cross-language parity tests.
-- [ ] Restore access to the intended Supabase project; review schema draft against its real migrations.
-- [ ] Supabase Auth, RLS verification, idempotent batch RPC, sync transport, and conflict-resolution UI.
-- [ ] Full lifecycle, accounts, imports, analytics, and reporting.
 
-## Safety
-Local journaling is independent of Supabase. Never ship service-role credentials to clients. Do not change production data without a reviewed migration and backup. Use decimal strings at client/API boundaries and PostgreSQL NUMERIC in storage. Never infer market contract specifications. No order execution or custody.
+- Expo + React Native client targeting Android and web.
+- Local journal storage: SQLite on Android and IndexedDB on web.
+- Create, edit, delete, list and count-based journal analytics.
+- Durable local outbox for upserts and deletion tombstones.
+- Optional Supabase password sign-in, workspace selection/creation, and user-triggered cloud sync.
+- Explicit legacy-trade mapping to workspace, account and instrument; no broker metadata is guessed.
+- Version-aware sync with idempotent events, pull/merge, pending-local protection and explicit conflict resolution.
+- Encrypted backup/restore using AES-256-GCM and PBKDF2-SHA256; restore validates records and rejects ID collisions rather than overwriting.
+- Web app-shell caching after the first successful online visit.
+- TypeScript decimal P&L foundation and a Rust finance-core crate with tests. The Rust core is not yet integrated into the UI.
 
-See [docs/architecture.md](docs/architecture.md) and [docs/offline-first.md](docs/offline-first.md).
+## Verification status
+
+The CI workflow currently runs dependency-audit reporting, TypeScript, Vitest, Rust tests, Expo web export and Expo Doctor. A green CI run verifies those automated checks; it does not prove Android device behavior, production authentication isolation, or end-to-end sync against real accounts.
+
+The current PR still requires:
+- A disposable clean Supabase project test of the reconstructed migrations and schema/policy parity.
+- Authenticated two-user/two-workspace isolation, role enforcement, idempotency and version-conflict integration tests.
+- Android and browser testing of offline recovery, interrupted sync, deletion tombstones and storage upgrades.
+- Backup/restore testing on both platforms, including wrong passphrase, ciphertext tampering and ID collisions.
+- Production configuration and build verification.
+
+## Financial-data boundaries
+
+Count-based win/loss analytics are available. Monetary P&L is not presented as complete: correct calculations need user-declared instrument specifications, contract multipliers, fees, and FX conversion inputs where applicable. The current journal does not yet provide full execution history, partial fills, fee capture, tagging, or import workflows.
+
+No broker order execution, credential storage, custody, withdrawals or automatic trading is included. Never put Supabase service-role keys or other privileged secrets in the client. Local working databases are not separately encrypted at rest; encrypted backup protection does not change that boundary.
+
+## Local development
+
+From the repository root:
+
+```sh
+npm install
+npm run typecheck
+npm test
+cargo test --manifest-path crates/finance-core/Cargo.toml
+cd apps/client
+npx expo start
+```
+
+Use only the Supabase public/publishable client key in the app environment. Account creation is intentionally not exposed in the app; users must be provisioned or invited by an administrator.
+
+See [architecture](docs/architecture.md), [offline-first behavior](docs/offline-first.md), [sync protocol](docs/sync-protocol.md), and [recovery inventory](docs/recovery-status.md).
