@@ -11,10 +11,19 @@ export type JournalStats = {
   winRate: number | null;
 };
 
+export type OutcomeBreakdown = {
+  label: string;
+  trades: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRate: number | null;
+};
+
 function decimalParts(value: string): { whole: string; fraction: string } {
-  if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error("Invalid positive decimal value.");
+  if (!/^\\d+(?:\\.\\d+)?$/.test(value)) throw new Error("Invalid positive decimal value.");
   const [whole = "0", fraction = ""] = value.split(".");
-  return { whole: whole.replace(/^0+(?=\d)/, ""), fraction };
+  return { whole: whole.replace(/^0+(?=\\d)/, ""), fraction };
 }
 
 /** Compare positive base-10 decimal strings exactly, without Number rounding. */
@@ -25,6 +34,58 @@ export function comparePositiveDecimals(left: string, right: string): -1 | 0 | 1
   const av = BigInt(a.whole + a.fraction.padEnd(scale, "0"));
   const bv = BigInt(b.whole + b.fraction.padEnd(scale, "0"));
   return av < bv ? -1 : av > bv ? 1 : 0;
+}
+
+function outcomeFor(trade: JournalTrade): -1 | 0 | 1 | null {
+  if (!trade.exit.trim()) return null;
+  try {
+    const comparison = comparePositiveDecimals(trade.exit, trade.entry);
+    return (trade.side === "Long" ? comparison : -comparison) as -1 | 0 | 1;
+  } catch {
+    return null;
+  }
+}
+
+function toBreakdown(label: string, outcomes: Array<-1 | 0 | 1>): OutcomeBreakdown {
+  const wins = outcomes.filter(value => value > 0).length;
+  const losses = outcomes.filter(value => value < 0).length;
+  const breakeven = outcomes.length - wins - losses;
+  return {
+    label,
+    trades: outcomes.length,
+    wins,
+    losses,
+    breakeven,
+    winRate: outcomes.length === 0 ? null : Math.round((wins / outcomes.length) * 100)
+  };
+}
+
+/**
+ * Group valid closed outcomes by instrument and direction. Open and malformed
+ * records are excluded; no monetary P&L, dates, fees or contract metadata inferred.
+ */
+export function calculateOutcomeBreakdowns(trades: JournalTrade[]): {
+  byInstrument: OutcomeBreakdown[];
+  byDirection: OutcomeBreakdown[];
+} {
+  const instruments = new Map<string, Array<-1 | 0 | 1>>();
+  const directions = new Map<string, Array<-1 | 0 | 1>>();
+  for (const trade of trades) {
+    const outcome = outcomeFor(trade);
+    if (outcome === null) continue;
+    const symbol = trade.symbol.trim().toUpperCase() || "UNSPECIFIED";
+    const instrumentGroup = instruments.get(symbol) ?? [];
+    instrumentGroup.push(outcome);
+    instruments.set(symbol, instrumentGroup);
+    const directionGroup = directions.get(trade.side) ?? [];
+    directionGroup.push(outcome);
+    directions.set(trade.side, directionGroup);
+  }
+  const sortGroups = (groups: Map<string, Array<-1 | 0 | 1>>) =>
+    [...groups.entries()]
+      .map(([label, outcomes]) => toBreakdown(label, outcomes))
+      .sort((a, b) => b.trades - a.trades || a.label.localeCompare(b.label));
+  return { byInstrument: sortGroups(instruments), byDirection: sortGroups(directions) };
 }
 
 /**
@@ -44,15 +105,11 @@ export function calculateJournalStats(trades: JournalTrade[]): JournalStats {
       continue;
     }
     closedEntries += 1;
-    let comparison: -1 | 0 | 1;
-    try {
-      comparison = comparePositiveDecimals(trade.exit, trade.entry);
-    } catch {
-      // Malformed closed rows are counted as closed but excluded from outcomes.
+    const outcome = outcomeFor(trade);
+    if (outcome === null) {
       unclassifiedEntries += 1;
       continue;
     }
-    const outcome = trade.side === "Long" ? comparison : -comparison;
     if (outcome > 0) wins += 1;
     else if (outcome < 0) losses += 1;
     else breakeven += 1;
