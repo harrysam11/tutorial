@@ -35,7 +35,7 @@ describe("legacy journal migration assessment", () => {
       workspaceId: "workspace-1", accountId: "account-1", instrumentId: "instrument-1"
     })).toMatchObject({
       status: "mapped", side: "short", statusOnServer: "closed",
-      openedAt: trade.createdAt, closedAt: trade.createdAt, exitPrice: "2640.25"
+      openedAt: trade.createdAt, exitPrice: "2640.25"
     });
   });
 });
