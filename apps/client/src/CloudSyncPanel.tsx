@@ -138,7 +138,7 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
       );
       const latest=await fetchSupabaseTrade(workspaceId,item.entityId);
       if(retry.conflicts.some(conflict=>conflict.entityId===item.entityId)){
-        setConflicts(old=>old.map(c=>c.entityId===item.entityId?{...c,remote:latest,serverVersion:latest?.version}:c));
+        setConflicts(old=>old.map(c=>c.entityId===item.entityId?(latest?{...c,remote:latest,serverVersion:latest.version}:{...c,remote:null}):c));
         setNotice("The server changed again before the retry completed. Review the refreshed conflict and choose again.");
       }else{
         setConflicts(old=>old.filter(c=>c.entityId!==item.entityId));
