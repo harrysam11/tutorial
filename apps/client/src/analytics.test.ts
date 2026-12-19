@@ -28,7 +28,7 @@ describe("calculateJournalStats", () => {
     });
   });
 
-  it("returns a null win rate when there are no closed entries", () => {
-    expect(calculateJournalStats([trade("1", "Long", "10", "")]).winRate).toBeNull();
+  it("returns a null win rate when there are no valid closed entries", () => {
+    expect(calculateJournalStats([trade("1", "Long", "10", ""), trade("2", "Long", "bad", "11")]).winRate).toBeNull();
   });
 });
