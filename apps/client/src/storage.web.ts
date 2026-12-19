@@ -87,6 +87,7 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
  const trades=tx.objectStore("trades"),outbox=tx.objectStore("outbox"),mappings=tx.objectStore("legacyTradeMappings");
  let applied=0;const conflicts:string[]=[];
  for(const remote of remoteTrades){
+  if(!remote.symbol.trim()||remote.status==="cancelled"||(remote.status==="closed"&&remote.exit_price===null)){conflicts.push(remote.id);continue;}
   const req=outbox.index("entityId").count(remote.id);
   req.onsuccess=()=>{
    if(req.result>0){conflicts.push(remote.id);return;}

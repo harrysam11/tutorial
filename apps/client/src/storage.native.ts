@@ -95,6 +95,10 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
   const conflicts: string[] = [];
   await db.withTransactionAsync(async () => {
     for (const remote of remoteTrades) {
+      if (!remote.symbol.trim() || remote.status === "cancelled" || (remote.status === "closed" && remote.exit_price === null)) {
+        conflicts.push(remote.id);
+        continue;
+      }
       const pending = await db.getFirstAsync<{count:number}>(
         "SELECT COUNT(*) AS count FROM sync_outbox WHERE entity_id = ?", remote.id
       );

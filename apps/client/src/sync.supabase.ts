@@ -107,7 +107,7 @@ export async function pullSupabaseTrades(workspaceId: string) {
   const rows = (data ?? []) as Array<Record<string, unknown> & { instruments?: { symbol?: string } | null }>;
   const remote = rows.map(row => ({
     id: String(row.id),
-    symbol: row.instruments?.symbol ?? String(row.id),
+    symbol: row.instruments?.symbol ?? "",
     workspace_id: String(row.workspace_id),
     account_id: String(row.account_id),
     instrument_id: String(row.instrument_id),
