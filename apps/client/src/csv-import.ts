@@ -58,7 +58,7 @@ export function parseTradeCsv(
   if (rows.length - 1 > MAX_ROWS) throw new Error("CSV exceeds the 10,000 trade import limit.");
   const headerRow = rows[0];
   if (!headerRow) throw new Error("CSV header row is missing.");
-  const headers = headerRow.map((value, index) => (index === 0 ? value.replace(/^\\uFEFF/, "") : value).trim().toLowerCase());
+  const headers = headerRow.map((value, index) => (index === 0 ? value.replace(/^\uFEFF/, "") : value).trim().toLowerCase());
   const required = ["symbol", "side", "entry", "exit", "quantity"];
   for (const name of required) {
     if (!headers.includes(name)) throw new Error(`CSV is missing the required "${name}" column.`);
