@@ -1,4 +1,5 @@
 import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteMergeResult } from "./storage.types";
+import { remoteTradeConflictReason } from "./remote-trade-validation";
 const NAME="samfxbook-local"; const VERSION=3; let dbPromise:Promise<IDBDatabase>|undefined;
 function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
 function database():Promise<IDBDatabase>{
@@ -87,7 +88,7 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
  const trades=tx.objectStore("trades"),outbox=tx.objectStore("outbox"),mappings=tx.objectStore("legacyTradeMappings");
  let applied=0;const conflicts:string[]=[];
  for(const remote of remoteTrades){
-  if(!remote.symbol.trim()||remote.status==="cancelled"||(remote.status==="closed"&&remote.exit_price===null)){conflicts.push(remote.id);continue;}
+  if(remoteTradeConflictReason(remote)){conflicts.push(remote.id);continue;}
   const req=outbox.index("entityId").count(remote.id);
   req.onsuccess=()=>{
    if(req.result>0){conflicts.push(remote.id);return;}

@@ -115,9 +115,9 @@ export async function pullSupabaseTrades(workspaceId: string) {
     status: row.status as "open" | "closed" | "cancelled",
     opened_at: String(row.opened_at),
     closed_at: row.closed_at === null ? null : String(row.closed_at),
-    entry_price: row.entry_price as string | number,
+    entry_price: row.entry_price as string | number | null,
     exit_price: row.exit_price === null ? null : row.exit_price as string | number,
-    quantity: row.quantity as string | number,
+    quantity: row.quantity as string | number | null,
     version: Number(row.version),
     deleted_at: row.deleted_at === null ? null : String(row.deleted_at)
   }));

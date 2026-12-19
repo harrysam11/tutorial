@@ -1,6 +1,7 @@
 import * as SQLite from "expo-sqlite";
 import { randomUUID } from "expo-crypto";
 import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteMergeResult } from "./storage.types";
+import { remoteTradeConflictReason } from "./remote-trade-validation";
 const DATABASE_NAME = "samfxbook-local.db";
 let databasePromise: ReturnType<typeof SQLite.openDatabaseAsync> | undefined;
 async function database() {
@@ -95,7 +96,7 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
   const conflicts: string[] = [];
   await db.withTransactionAsync(async () => {
     for (const remote of remoteTrades) {
-      if (!remote.symbol.trim() || remote.status === "cancelled" || (remote.status === "closed" && remote.exit_price === null)) {
+      if (remoteTradeConflictReason(remote)) {
         conflicts.push(remote.id);
         continue;
       }
