@@ -35,11 +35,12 @@ describe("encrypted local backups", () => {
     await expect(openEncryptedBackup("{}", "anything")).rejects.toThrow("Unsupported or invalid backup");
   });
   it("rejects invalid trade data before exporting", async () => {
-    const invalid = [{ ...trades[0], quantity: "0" }];
+    const invalid: JournalTrade[] = trades.map(trade => ({ ...trade, quantity: "0" }));
     await expect(createEncryptedBackup(invalid, "correct horse battery staple")).rejects.toThrow("Invalid or duplicate trade data");
   });
   it("rejects duplicate IDs before exporting", async () => {
-    await expect(createEncryptedBackup([trades[0], { ...trades[0] }], "correct horse battery staple"))
+    const sample = trades[0]!;
+    await expect(createEncryptedBackup([sample, { ...sample }], "correct horse battery staple"))
       .rejects.toThrow("Invalid or duplicate trade data");
   });
 });
