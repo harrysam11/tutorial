@@ -8,22 +8,30 @@ Copy `apps/client/.env.example` to `apps/client/.env` for local development and 
 
 These are public client configuration values. Never use an `sb_secret_*` or `service_role` key in a mobile/web build, repository, or Expo public environment variable. The app refuses secret-style keys and does not include a privileged server credential.
 
-The client uses Supabase Auth password sign-in, persisted sessions (browser localStorage on web; AsyncStorage on Android), automatic token refresh and PKCE on web. Sign-out clears the Supabase session. The optional cloud panel does not block the local journal.
+The client uses Supabase Auth password sign-in, persisted sessions (browser localStorage on web; AsyncStorage on Android), automatic token refresh and PKCE on web. The optional cloud panel does not block the local journal.
 
 ## User provisioning
 
-The app intentionally exposes sign-in only; it does not offer public sign-up. Provision users through the Supabase Auth dashboard/invitation process after reviewing the intended access policy. The project has not been represented as having public signups disabled unless that dashboard setting is explicitly verified.
+The app intentionally exposes sign-in only; it does not offer public sign-up. Provision users through the Supabase Auth dashboard/invitation process after reviewing the intended access policy. The project's public-signup setting has not been independently verified in the dashboard and must be checked before production launch.
 
 ## Workspace onboarding
 
-After a user signs in, the panel calls `public.create_personal_workspace(workspace_name)`. The database function uses SECURITY INVOKER and authenticated user identity; it creates a workspace and an owner membership row. Workspace IDs are displayed for confirmation in this initial onboarding panel.
+After sign-in, the client queries the signed-in user's visible workspace memberships and restores the first workspace. If none is visible, the user can call `public.create_personal_workspace(workspace_name)`; the database function uses SECURITY INVOKER and authenticated user identity to create a workspace and owner membership row.
+
+The current UI does not yet provide a selector for users who belong to multiple workspaces.
+
+## Account and instrument setup
+
+For each local trade, the user can create/reuse a manual trading account and instrument by explicitly declaring:
+- Account name and base currency.
+- Instrument asset class and quote currency.
+
+The client does not infer contract multipliers, lot sizes, pip/tick values or FX rates. Instruments use a manual-only calculation adapter until verified specifications are configured. Existing account/instrument UUIDs can also be entered explicitly.
 
 ## Current limits
 
-- This is authentication and workspace creation only. It does not yet connect journal records to cloud sync.
-- The local journal model remains the older symbol/entry/exit/quantity shape. No automatic conversion to the deployed account/instrument/execution model is performed.
-- No account or instrument seed data is created automatically.
-- Workspace ID persistence/selection across devices is not implemented yet.
+- Cloud push and pull are implemented, but no real authenticated user or two-workspace integration test has been run as part of this change.
+- Conflict counts are shown; a full record comparison and user-controlled resolution UI is still required.
+- The simplified local model does not yet cover fees, partial fills, full execution history, notes/strategies, or close timestamps.
 - Password reset, MFA, invite UX, role management and account deletion are not implemented.
-- No real authenticated user or two-workspace integration test has been run as part of this change.
-- Local journal remains available while signed out/offline. Supabase session persistence does not make trade data sync automatically.
+- Local journal remains available while signed out/offline. Supabase session persistence does not make trade data sync automatically; the user must explicitly map records and initiate sync.
