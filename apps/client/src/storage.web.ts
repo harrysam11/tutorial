@@ -35,10 +35,16 @@ export const saveTrade:JournalStorage["saveTrade"]=async trade=>{
  await done(tx);
 };
 export const deleteTrade:JournalStorage["deleteTrade"]=async id=>{
- const db=await database(),tx=db.transaction(["trades","outbox"],"readwrite");
+ const db=await database(),tx=db.transaction(["trades","executions","outbox"],"readwrite");
  tx.objectStore("trades").delete(id);
  const executionReq=tx.objectStore("executions").index("tradeId").getAllKeys(id);
- executionReq.onsuccess=()=>{for(const key of executionReq.result)tx.objectStore("executions").delete(key);};
+ executionReq.onsuccess=()=>{
+  for(const key of executionReq.result){
+   tx.objectStore("executions").delete(key);
+   const queued=tx.objectStore("outbox").index("entityId").getAllKeys(String(key));
+   queued.onsuccess=()=>{for(const eventKey of queued.result)tx.objectStore("outbox").delete(eventKey);};
+  }
+ };
  replaceOutbox(tx.objectStore("outbox"),id,{id:newOutboxId(),entityId:id,operation:"trade.delete",payload:JSON.stringify({id}),createdAt:new Date().toISOString()});
  await done(tx);
 };

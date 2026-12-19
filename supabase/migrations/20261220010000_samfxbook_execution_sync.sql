@@ -4,6 +4,11 @@ alter table public.trade_executions
   alter column fee_to_account_rate drop not null,
   alter column fee_to_account_rate drop default;
 
+drop policy if exists executions_update on public.trade_executions;
+create policy executions_update on public.trade_executions for update to authenticated
+  using (private.has_workspace_role(workspace_id,array['owner','admin','editor']))
+  with check (private.has_workspace_role(workspace_id,array['owner','admin','editor']));
+
 drop policy if exists executions_delete on public.trade_executions;
 create policy executions_delete on public.trade_executions for delete to authenticated
   using (private.has_workspace_role(workspace_id,array['owner','admin','editor']));

@@ -44,6 +44,8 @@ export const saveTrade: JournalStorage["saveTrade"] = async trade => {
 export const deleteTrade: JournalStorage["deleteTrade"] = async id => {
   const db=await database(); const now=new Date().toISOString();
   await db.withTransactionAsync(async()=>{
+    const childRows=await db.getAllAsync<{id:string}>("SELECT id FROM trade_executions WHERE trade_id=?",id);
+    for(const child of childRows) await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",child.id);
     await db.runAsync("DELETE FROM trade_executions WHERE trade_id=?",id);
     await db.runAsync("DELETE FROM journal_trades WHERE id=?",id);
     await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",id);
