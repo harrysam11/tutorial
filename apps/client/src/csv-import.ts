@@ -2,7 +2,7 @@ import type { JournalTrade, Side } from "./storage.types";
 
 const MAX_CSV_CHARS = 2 * 1024 * 1024;
 const MAX_ROWS = 10_000;
-const DECIMAL = /^(?=.*[1-9])\\d+(\\.\\d+)?$/;
+const DECIMAL = /^(?=.*[1-9])\d+(\.\d+)?$/;
 
 function recordsFromCsv(input: string): string[][] {
   const rows: string[][] = [];
