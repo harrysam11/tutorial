@@ -142,6 +142,7 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
         setNotice("The server changed again before the retry completed. Review the refreshed conflict and choose again.");
       }else{
         setConflicts(old=>old.filter(c=>c.entityId!==item.entityId));
+        await onTradesChanged?.();
         setNotice("Your local trade was retried against server version "+version+" and accepted.");
       }
       const rows=await getLegacyTradeMappings();
