@@ -86,7 +86,7 @@ export function createSupabaseTransport(workspaceId: string): SyncTransport {
             eventId: change.id,
             entityId: change.entityId,
             reason: "server_version_conflict",
-            serverVersion: result.server_version
+            ...(typeof result.server_version === "number" ? { serverVersion: result.server_version } : {})
           });
         } else {
           throw new Error("Sync RPC returned an unknown status; local data remains queued.");
