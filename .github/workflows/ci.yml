@@ -23,5 +23,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: cargo test --manifest-path crates/finance-core/Cargo.toml
+      - run: npx expo export --platform web --output-dir "$RUNNER_TEMP/samfxbook-web"
+        working-directory: apps/client
       - run: npx expo-doctor
         working-directory: apps/client
