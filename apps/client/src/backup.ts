@@ -98,7 +98,7 @@ function validateTrades(value: unknown): JournalTrade[] {
       id: row.id, symbol: row.symbol, side: row.side as Side,
       entry: row.entry, exit: row.exit as string, quantity: row.quantity,
       createdAt: row.createdAt, ...(typeof row.closedAt === "string" ? { closedAt: row.closedAt } : {}), syncState: "pending",
-      ...(initialRiskAmount !== undefined ? { initialRiskAmount, initialRiskCurrency } : {}),
+      ...(initialRiskAmount !== undefined ? { initialRiskAmount, initialRiskCurrency: initialRiskCurrency! } : {}),
       ...(setup !== undefined ? { setup } : {}),
       ...(confluences !== undefined ? { confluences } : {}),
       ...(emotion !== undefined ? { emotion } : {}),
