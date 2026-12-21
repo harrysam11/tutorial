@@ -3,6 +3,7 @@ import {Pressable,Text,TextInput,View} from "react-native";
 import type {JournalTrade,TradeExecution} from "./storage.types";
 import type {ConfirmedInstrumentSpec} from "./financial-analytics";
 import {calculateGrossTradePnl,sumGrossPnl} from "./financial-analytics";
+import {calculateMonetaryPerformance} from "./monetary-performance";
 import {loadInstrumentSpecs,saveInstrumentSpec} from "./instrument-specs";
 import {summarizeExecutionFees} from "./execution-ledger";
 function Input({label,value,onChangeText,placeholder,keyboardType="default"}:{label:string;value:string;onChangeText:(v:string)=>void;placeholder:string;keyboardType?:"default"|"decimal-pad"}){
@@ -21,6 +22,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
   catch(e){return{trade,pnl:null,error:e instanceof Error?e.message:"P&L unavailable."};}
  }),[trades,specs,activeCurrency]);
  const valid=calculations.filter(row=>row.pnl!==null),total=valid.length?sumGrossPnl(valid.map(row=>row.pnl!)):null;
+ const performance=useMemo(()=>calculateMonetaryPerformance(valid.map(row=>({tradeId:row.trade.id,pnl:row.pnl!}))),[valid]);
  const fees=useMemo(()=>{try{return summarizeExecutionFees(executions);}catch{return[];}},[executions]);
  async function save(){
   try{
@@ -38,6 +40,18 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
    <Text style={{color:"#a9ddc7",fontSize:23,fontWeight:"800",marginTop:4}}>{total===null?"—":total}</Text>
    <Text style={{color:"#8fa0b5",fontSize:10,marginTop:4}}>{valid.length} closed trade(s) calculated · {calculations.length-valid.length} require a matching specification or valid inputs.</Text>
   </View>
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:12}}>
+   {[
+    ["Win rate",performance.winRatePercent===null?"—":performance.winRatePercent+"%"],
+    ["Profit factor",performance.profitFactor??(performance.profitFactorUnbounded?"∞":"—")],
+    ["Expectancy / trade",performance.expectancyPerTrade??"—"],
+    ["Average win",performance.averageWin??"—"],
+    ["Average loss",performance.averageLoss??"—"]
+   ].map(([label,value])=><View key={label} style={{backgroundColor:"#0b1524",padding:10,borderRadius:8,minWidth:"30%",flexGrow:1}}>
+    <Text style={{color:"#8fa0b5",fontSize:10}}>{label}</Text><Text style={{color:"#f4f7fb",fontWeight:"800",fontSize:14,marginTop:4}}>{value}</Text>
+   </View>)}
+  </View>
+  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:9}}>Metrics use only closed trades with a matching confirmed specification in the selected account currency. Expectancy is average gross P&L per included trade; profit factor is gross wins divided by absolute gross losses. Costs are not deducted. This is not a time-ordered equity curve or drawdown calculation.</Text>
   {calculations.slice(0,30).map(row=><View key={row.trade.id} style={{paddingVertical:10,borderBottomWidth:1,borderBottomColor:"#26384e"}}>
    <Text style={{color:"#f2f6fb",fontWeight:"700"}}>{row.trade.symbol} · {row.trade.side}</Text>
    <Text style={{color:row.pnl===null?"#e5c98d":"#c5d2e3",fontSize:11,marginTop:3}}>{row.pnl===null?(row.error??"P&L unavailable"):activeCurrency+" "+row.pnl}</Text>
