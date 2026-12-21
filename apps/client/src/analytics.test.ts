@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateJournalStats, calculateOutcomeBreakdowns, comparePositiveDecimals } from "./analytics";
+import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, comparePositiveDecimals } from "./analytics";
 import type { JournalTrade } from "./storage.types";
 
 function trade(id: string, side: "Long" | "Short", entry: string, exit: string, symbol = "TEST"): JournalTrade {
@@ -86,5 +86,26 @@ describe("calculateOutcomeBreakdowns", () => {
     expect(calculateOutcomeBreakdowns([trade("1", "Long", "1", "")])).toEqual({
       byInstrument: [], byDirection: []
     });
+  });
+});
+
+
+describe("calculateSetupBreakdowns", () => {
+  it("groups only valid closed outcomes by the recorded setup name", () => {
+    const rows = [
+      { ...trade("1", "Long", "100", "110"), setup: "OTE" },
+      { ...trade("2", "Short", "100", "110"), setup: "OTE" },
+      { ...trade("3", "Long", "100", "90"), setup: "Liquidity Sweep" },
+      { ...trade("4", "Long", "100", ""), setup: "OTE" },
+      { ...trade("5", "Long", "bad", "110"), setup: "OTE" },
+      trade("6", "Long", "100", "120")
+    ];
+    expect(calculateSetupBreakdowns(rows)).toEqual([
+      { label: "OTE", trades: 2, wins: 1, losses: 1, breakeven: 0, winRate: 50 },
+      { label: "Liquidity Sweep", trades: 1, wins: 0, losses: 1, breakeven: 0, winRate: 0 }
+    ]);
+  });
+  it("ignores missing setup labels and open trades", () => {
+    expect(calculateSetupBreakdowns([trade("1", "Long", "1", "2")])).toEqual([]);
   });
 });

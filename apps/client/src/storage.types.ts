@@ -9,6 +9,12 @@ export type JournalTrade = {
   quantity: string;
   createdAt: string;
   syncState: "pending" | "synced";
+  /** Local-first review fields, retained in encrypted backups. */
+  setup?: string;
+  confluences?: string[];
+  emotion?: string;
+  notes?: string;
+  lesson?: string;
 };
 
 export type TradeExecution = {

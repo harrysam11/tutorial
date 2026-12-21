@@ -130,3 +130,19 @@ export function calculateJournalStats(trades: JournalTrade[]): JournalStats {
     winRate: classifiedClosedEntries === 0 ? null : Math.round((wins / classifiedClosedEntries) * 100)
   };
 }
+
+
+/** Closed-trade outcomes grouped by the explicitly recorded setup label. */
+export function calculateSetupBreakdowns(trades: JournalTrade[]): OutcomeBreakdown[] {
+  const groups = new Map<string, Array<-1 | 0 | 1>>();
+  for (const trade of trades) {
+    const setup = trade.setup?.trim();
+    const outcome = outcomeFor(trade);
+    if (!setup || outcome === null) continue;
+    const values = groups.get(setup) ?? [];
+    values.push(outcome);
+    groups.set(setup, values);
+  }
+  return [...groups.entries()].map(([label, outcomes]) => toBreakdown(label, outcomes))
+    .sort((left, right) => right.trades - left.trades || left.label.localeCompare(right.label));
+}

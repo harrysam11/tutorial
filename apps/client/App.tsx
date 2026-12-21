@@ -7,7 +7,7 @@ import { loadTrades, saveTrade, deleteTrade, mergeTrades, loadExecutions, saveEx
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
-import { calculateJournalStats, calculateOutcomeBreakdowns } from "./src/analytics";
+import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns } from "./src/analytics";
 import { parseTradeCsv } from "./src/csv-import";
 import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
 import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
@@ -56,6 +56,11 @@ export default function App() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [csvText, setCsvText] = useState("");
   const [csvPreview, setCsvPreview] = useState<JournalTrade[] | null>(null);
+  const [reviewSetup, setReviewSetup] = useState("");
+  const [reviewConfluences, setReviewConfluences] = useState("");
+  const [reviewEmotion, setReviewEmotion] = useState("neutral");
+  const [reviewNotes, setReviewNotes] = useState("");
+  const [reviewLesson, setReviewLesson] = useState("");
 
   async function refreshTrades() {
     const [rows, fills] = await Promise.all([loadTrades(), loadExecutions()]);
@@ -86,6 +91,7 @@ export default function App() {
   // Count-based analytics only; monetary P&L requires instrument specifications and fees.
   const journalStats = useMemo(() => calculateJournalStats(trades), [trades]);
   const outcomeBreakdowns = useMemo(() => calculateOutcomeBreakdowns(trades), [trades]);
+  const setupBreakdowns = useMemo(() => calculateSetupBreakdowns(trades), [trades]);
   const winRate = journalStats.winRate === null ? "—" : journalStats.winRate + "%";
 
   async function addOrUpdateTrade() {
@@ -104,13 +110,16 @@ export default function App() {
       id: editingId ?? "trade-" + randomUUID(),
       symbol: cleanSymbol, side, entry: entry.trim(), exit: exit.trim(),
       quantity: quantity.trim(), createdAt: existing?.createdAt ?? new Date().toISOString(),
-      syncState: "pending"
+      syncState: "pending", setup: reviewSetup.trim(),
+      confluences: reviewConfluences.split(",").map(value => value.trim()).filter(Boolean).slice(0, 20),
+      emotion: reviewEmotion, notes: reviewNotes.trim(), lesson: reviewLesson.trim()
     };
     setSaving(true);
     try {
       await saveTrade(trade);
       await refreshTrades();
       setEntry(""); setExit(""); setQuantity(""); setEditingId(null);
+      setReviewSetup(""); setReviewConfluences(""); setReviewEmotion("neutral"); setReviewNotes(""); setReviewLesson("");
       setMessage("Saved locally on this device. Your entry remains available offline.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save this entry locally. Please try again.");
@@ -126,6 +135,8 @@ export default function App() {
     setEntry(trade.entry);
     setExit(trade.exit);
     setQuantity(trade.quantity);
+    setReviewSetup(trade.setup ?? ""); setReviewConfluences((trade.confluences ?? []).join(", "));
+    setReviewEmotion(trade.emotion ?? "neutral"); setReviewNotes(trade.notes ?? ""); setReviewLesson(trade.lesson ?? "");
     setMessage("Editing a local copy. Save changes to update the journal.");
   }
 
@@ -272,6 +283,20 @@ export default function App() {
             ))}
           <Text style={styles.message}>Win rate is based on entry/exit price direction only. It is not monetary profitability or risk-adjusted performance.</Text>
         </View>
+        <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Setup performance</Text><Text style={styles.sectionSubtitle}>Outcomes grouped by your recorded setup labels.</Text></View></View>
+        <View style={styles.panel}>
+          {setupBreakdowns.length === 0 ? <Text style={styles.empty}>Add a setup label to closed trades to compare your setups.</Text> :
+            setupBreakdowns.map(item => (
+              <View key={item.label} style={styles.tradeRow}>
+                <View style={styles.tradeMain}>
+                  <Text style={styles.tradeSymbol}>{item.label}</Text>
+                  <Text style={styles.tradeMeta}>{item.trades} classified · {item.wins} wins · {item.losses} losses · {item.breakeven} breakeven</Text>
+                </View>
+                <Text style={styles.tradePrice}>{item.winRate === null ? "—" : item.winRate + "%"}</Text>
+              </View>
+            ))}
+          <Text style={styles.message}>Price-direction outcomes only, not monetary P&L. Use consistent setup names for useful comparisons.</Text>
+        </View>
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
         <View style={styles.panel}>
           <Field label="Instrument" value={symbol} onChangeText={setSymbol} placeholder="e.g. XAUUSD" />
@@ -288,6 +313,23 @@ export default function App() {
             <View style={styles.column}><Field label="Exit price (optional)" value={exit} onChangeText={setExit} placeholder="Open trade" keyboardType="decimal-pad" /></View>
           </View>
           <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="e.g. 0.10" keyboardType="decimal-pad" />
+          <View style={styles.reviewDivider} />
+          <Text style={styles.sectionTitle}>Trade review</Text>
+          <Text style={styles.backupWarning}>Optional process notes. Stored locally and included in encrypted backups; not included in cloud trade sync yet.</Text>
+          <Field label="Setup / strategy" value={reviewSetup} onChangeText={setReviewSetup} placeholder="e.g. OTE continuation" />
+          <Field label="Confluences (comma-separated)" value={reviewConfluences} onChangeText={setReviewConfluences} placeholder="Liquidity sweep, CISD, FVG, SMT" />
+          <Text style={styles.label}>Emotional state</Text>
+          <View style={styles.segment}>
+            {(["neutral","calm","confident","anxious","impulsive","frustrated","disciplined"] as const).map(value => (
+              <Pressable key={value} onPress={() => setReviewEmotion(value)} style={[styles.segmentButton, reviewEmotion === value && styles.segmentActive]}>
+                <Text style={[styles.segmentText, reviewEmotion === value && styles.segmentTextActive]}>{value}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.label}>Trade notes</Text>
+          <TextInput multiline value={reviewNotes} onChangeText={setReviewNotes} placeholder="What did you see? Why did you take this trade?" placeholderTextColor="#7f8a9b" style={[styles.input, styles.reviewInput]} />
+          <Text style={styles.label}>Lesson / next action</Text>
+          <TextInput multiline value={reviewLesson} onChangeText={setReviewLesson} placeholder="What will you repeat or change next time?" placeholderTextColor="#7f8a9b" style={[styles.input, styles.reviewInput]} />
           <Pressable accessibilityRole="button" disabled={!ready || saving} onPress={addOrUpdateTrade} style={[styles.primaryButton, (!ready || saving) && styles.disabledButton]}>
             <Text style={styles.primaryButtonText}>{!ready ? "Loading local journal…" : saving ? "Saving…" : editingId ? "Save changes" : "Save journal entry"}</Text>
           </Pressable>
@@ -305,6 +347,11 @@ export default function App() {
                 <View style={styles.tradeMain}>
                   <Text style={styles.tradeSymbol}>{trade.symbol}</Text>
                   <Text style={styles.tradeMeta}>{trade.side} · Qty {trade.quantity}</Text>
+                  {trade.setup ? <Text style={styles.reviewMeta}>SETUP · {trade.setup}</Text> : null}
+                  {trade.confluences?.length ? <Text style={styles.tradeMeta}>{trade.confluences.join(" · ")}</Text> : null}
+                  {trade.emotion && trade.emotion !== "neutral" ? <Text style={styles.tradeMeta}>State · {trade.emotion}</Text> : null}
+                  {trade.notes ? <Text style={styles.tradeMeta} numberOfLines={2}>{trade.notes}</Text> : null}
+                  {trade.lesson ? <Text style={styles.tradeMeta} numberOfLines={2}>Lesson · {trade.lesson}</Text> : null}
                   <Text style={styles.draftLabel}>{trade.syncState === "synced" ? "SYNCED" : "SAVED ON DEVICE"}</Text>
                   {deleteConfirmId === trade.id ? <View style={styles.confirmRow}>
                     <Text style={styles.confirmText}>Delete this entry?</Text>
@@ -450,6 +497,9 @@ const styles = StyleSheet.create({
   confirmText: { color: "#d6e1ed", fontSize: 11 },
   backupText: { minHeight: 100, maxHeight: 190, textAlignVertical: "top", fontSize: 10, marginBottom: 12 },
   backupDivider: { height: 1, backgroundColor: "#26384e", marginVertical: 18 },
+  reviewDivider: { height: 1, backgroundColor: "#26384e", marginVertical: 16 },
+  reviewInput: { minHeight: 76, maxHeight: 180, textAlignVertical: "top", marginBottom: 12 },
+  reviewMeta: { color: "#9bc6eb", fontSize: 10, fontWeight: "800", marginTop: 5 },
   backupWarning: { color: "#8d9caf", fontSize: 10, lineHeight: 15, marginTop: 12 },
   footer: { color: "#8fa2bd", textAlign: "center", fontSize: 11, fontWeight: "700", marginTop: 4 },
   disclaimer: { color: "#65778e", textAlign: "center", fontSize: 10, lineHeight: 15, marginTop: 7, maxWidth: 600, alignSelf: "center" },
