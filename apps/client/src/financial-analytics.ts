@@ -29,7 +29,7 @@ const CURRENCY = /^[A-Z]{3}$/;
 
 function parseDecimal(value: string, label: string): Decimal {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_DECIMAL_LENGTH ||
-      !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value)) {
+      !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) {
     throw new Error(label + " must be a non-negative plain decimal string (maximum 64 characters).");
   }
   const [whole = "0", fraction = ""] = value.split(".");
@@ -92,9 +92,6 @@ export function calculateGrossTradePnl(
   const fxRate = requirePositive(spec.quoteToAccountRate, "Quote-to-account FX rate");
   if (quoteCurrency === accountCurrency && formatDecimal(fxRate) !== "1") {
     throw new Error("FX rate must be exactly 1 when quote and account currencies are the same.");
-  }
-  if (quoteCurrency !== accountCurrency && formatDecimal(fxRate) === "1") {
-    // A rate of 1 can be valid in real markets, so it is not rejected.
   }
   const difference = subtract(exit, entry);
   const signedDifference = trade.side === "Long"
