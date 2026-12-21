@@ -9,7 +9,7 @@ const MAX_ROWS = 10_000;
 const DECIMAL = /^(?=.*[1-9])\d+(\.\d+)?$/;
 const ALIASES: Record<ImportField, string[]> = {
   symbol: ["symbol","instrument","market","pair","ticker","asset"],
-  side: ["side","direction","type","trade type","position side","buy sell"],
+  side: ["side","direction","type","trade type","position","position side","buy sell"],
   entry: ["entry","entry price","open price","price open","average entry price","open"],
   exit: ["exit","exit price","close price","price close","average exit price","close"],
   quantity: ["quantity","qty","volume","lots","size","contracts","units"],
@@ -41,7 +41,7 @@ export function analyzeTradeImport(input:string):ImportAnalysis{
   const suggested:ImportMapping={},ambiguous:ImportField[]=[];
   for(const field of Object.keys(ALIASES) as ImportField[]){
     const hits=headers.map((h,i)=>ALIASES[field].includes(normalize(h))?i:-1).filter(i=>i>=0);
-    if(hits.length===1)suggested[field]=hits[0];
+    if(hits.length===1)suggested[field]=hits[0]!;
     else if(hits.length>1)ambiguous.push(field);
   }
   return {headers,rows:rows.slice(1),suggested,ambiguous};
