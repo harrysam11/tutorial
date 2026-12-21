@@ -9,6 +9,7 @@ import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
 import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns } from "./src/analytics";
 import UniversalImportPanel from "./src/UniversalImportPanel";
+import RiskCenterPanel from "./src/RiskCenterPanel";
 import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
 import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
 
@@ -268,6 +269,7 @@ export default function App() {
             ))}
           <Text style={styles.message}>Price-direction outcomes only, not monetary P&L. Use consistent setup names for useful comparisons.</Text>
         </View>
+        <RiskCenterPanel />
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
         <View style={styles.panel}>
           <Field label="Instrument" value={symbol} onChangeText={setSymbol} placeholder="e.g. XAUUSD" />
@@ -286,7 +288,7 @@ export default function App() {
           <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="e.g. 0.10" keyboardType="decimal-pad" />
           <View style={styles.reviewDivider} />
           <Text style={styles.sectionTitle}>Trade review</Text>
-          <Text style={styles.backupWarning}>Optional process notes. Stored locally and included in encrypted backups; not included in cloud trade sync yet.</Text>
+          <Text style={styles.backupWarning}>Optional process notes. Stored locally and in encrypted backups. Cloud review sync requires the review-metadata migration on the selected workspace.</Text>
           <Field label="Setup / strategy" value={reviewSetup} onChangeText={setReviewSetup} placeholder="e.g. OTE continuation" />
           <Field label="Confluences (comma-separated)" value={reviewConfluences} onChangeText={setReviewConfluences} placeholder="Liquidity sweep, CISD, FVG, SMT" />
           <Text style={styles.label}>Emotional state</Text>
