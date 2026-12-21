@@ -1,3 +1,4 @@
+import { reviewFieldsFromRemote } from "./trade-review-sync";
 import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteExecution, RemoteMergeResult, TradeExecution } from "./storage.types";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
 const NAME="samfxbook-local"; const VERSION=4; let dbPromise:Promise<IDBDatabase>|undefined;
