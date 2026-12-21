@@ -146,3 +146,18 @@ export function calculateSetupBreakdowns(trades: JournalTrade[]): OutcomeBreakdo
   return [...groups.entries()].map(([label, outcomes]) => toBreakdown(label, outcomes))
     .sort((left, right) => right.trades - left.trades || left.label.localeCompare(right.label));
 }
+
+/** Outcomes grouped by explicitly recorded confluence tags; each trade counts once per tag. */
+export function calculateConfluenceBreakdowns(trades:JournalTrade[]):OutcomeBreakdown[]{
+ const groups=new Map<string,{label:string;outcomes:Array<-1|0|1>}>();
+ for(const trade of trades){
+  const outcome=outcomeFor(trade);if(outcome===null)continue;
+  const seen=new Set<string>();
+  for(const raw of trade.confluences??[]){
+   const label=raw.trim(),key=label.toLowerCase();if(!label||seen.has(key))continue;seen.add(key);
+   const group=groups.get(key)??{label,outcomes:[]};group.outcomes.push(outcome);groups.set(key,group);
+  }
+ }
+ return [...groups.values()].map(group=>toBreakdown(group.label,group.outcomes))
+  .sort((left,right)=>right.trades-left.trades||left.label.localeCompare(right.label));
+}

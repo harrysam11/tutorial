@@ -1,5 +1,6 @@
+import { toggleConfluenceSelection } from "./ict-taxonomy";
 import { describe, expect, it } from "vitest";
-import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, comparePositiveDecimals } from "./analytics";
+import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, calculateConfluenceBreakdowns, comparePositiveDecimals } from "./analytics";
 import type { JournalTrade } from "./storage.types";
 
 function trade(id: string, side: "Long" | "Short", entry: string, exit: string, symbol = "TEST"): JournalTrade {
@@ -108,4 +109,25 @@ describe("calculateSetupBreakdowns", () => {
   it("ignores missing setup labels and open trades", () => {
     expect(calculateSetupBreakdowns([trade("1", "Long", "1", "2")])).toEqual([]);
   });
+});
+
+describe("recorded ICT confluence analytics",()=>{
+ it("counts each trade once per normalized tag and groups recorded labels",()=>{
+  const rows=[
+   {id:"1",symbol:"XAUUSD",side:"Long" as const,entry:"2000",exit:"2010",quantity:"1",createdAt:"2026-01-01",syncState:"pending" as const,confluences:["FVG","fvg","Liquidity sweep"]},
+   {id:"2",symbol:"XAUUSD",side:"Short" as const,entry:"2000",exit:"2010",quantity:"1",createdAt:"2026-01-02",syncState:"pending" as const,confluences:["FVG"]}
+  ];
+  expect(calculateConfluenceBreakdowns(rows)).toMatchObject([
+   {label:"FVG",trades:2,wins:1,losses:1},
+   {label:"Liquidity sweep",trades:1,wins:1,losses:0}
+  ]);
+ });
+});
+
+describe("ICT confluence tag selection",()=>{
+ it("toggles tags case-insensitively and enforces the 20-tag limit",()=>{
+  expect(toggleConfluenceSelection(["FVG"],"fvg")).toEqual([]);
+  expect(toggleConfluenceSelection(["FVG"],"SMT")).toEqual(["FVG","SMT"]);
+  expect(toggleConfluenceSelection(Array.from({length:20},(_,i)=>"tag"+i),"new")).toHaveLength(20);
+ });
 });

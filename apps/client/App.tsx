@@ -7,7 +7,8 @@ import { loadTrades, saveTrade, deleteTrade, mergeTrades, loadExecutions, saveEx
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
-import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns } from "./src/analytics";
+import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, calculateConfluenceBreakdowns } from "./src/analytics";
+import { ICT_SETUP_PRESETS, ICT_CONFLUENCE_PRESETS, toggleConfluenceSelection } from "./src/ict-taxonomy";
 import UniversalImportPanel from "./src/UniversalImportPanel";
 import RiskCenterPanel from "./src/RiskCenterPanel";
 import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
@@ -93,7 +94,13 @@ export default function App() {
   const journalStats = useMemo(() => calculateJournalStats(trades), [trades]);
   const outcomeBreakdowns = useMemo(() => calculateOutcomeBreakdowns(trades), [trades]);
   const setupBreakdowns = useMemo(() => calculateSetupBreakdowns(trades), [trades]);
+  const confluenceBreakdowns = useMemo(() => calculateConfluenceBreakdowns(trades), [trades]);
   const winRate = journalStats.winRate === null ? "—" : journalStats.winRate + "%";
+
+  function toggleReviewConfluence(label: string) {
+    const current = reviewConfluences.split(",").map(value => value.trim()).filter(Boolean);
+    setReviewConfluences(toggleConfluenceSelection(current, label).join(", "));
+  }
 
   async function addOrUpdateTrade() {
     const cleanSymbol = symbol.trim().toUpperCase();
@@ -273,6 +280,20 @@ export default function App() {
               </View>
             ))}
           <Text style={styles.message}>Price-direction outcomes only, not monetary P&L. Use consistent setup names for useful comparisons.</Text>
+        <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>ICT confluence performance</Text><Text style={styles.sectionSubtitle}>Compare only the confluence tags you recorded.</Text></View></View>
+        <View style={styles.panel}>
+          {confluenceBreakdowns.length === 0 ? <Text style={styles.empty}>Add confluence tags to closed trades to compare them.</Text> :
+            confluenceBreakdowns.map(item => (
+              <View key={item.label} style={styles.tradeRow}>
+                <View style={styles.tradeMain}>
+                  <Text style={styles.tradeSymbol}>{item.label}</Text>
+                  <Text style={styles.tradeMeta}>{item.trades} tagged · {item.wins} wins · {item.losses} losses · {item.breakeven} breakeven</Text>
+                </View>
+                <Text style={styles.tradePrice}>{item.winRate === null ? "—" : item.winRate + "%"}</Text>
+              </View>
+            ))}
+          <Text style={styles.message}>This is tag-based journaling analytics, not automated ICT pattern detection or a trading signal.</Text>
+        </View>
         </View>
         <RiskCenterPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
@@ -296,7 +317,18 @@ export default function App() {
           <Text style={styles.sectionTitle}>Trade review</Text>
           <Text style={styles.backupWarning}>Optional process notes. Stored locally and in encrypted backups. Cloud review sync requires the review-metadata migration on the selected workspace.</Text>
           <Field label="Setup / strategy" value={reviewSetup} onChangeText={setReviewSetup} placeholder="e.g. OTE continuation" />
+          <Text style={styles.label}>Quick setup presets</Text>
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginBottom:10}}>
+            {ICT_SETUP_PRESETS.map(value => <Pressable key={value} onPress={() => setReviewSetup(value)} style={{padding:7,borderRadius:7,backgroundColor:reviewSetup===value?"#28735d":"#263b59"}}><Text style={{color:"white",fontSize:10}}>{value}</Text></Pressable>)}
+          </View>
           <Field label="Confluences (comma-separated)" value={reviewConfluences} onChangeText={setReviewConfluences} placeholder="Liquidity sweep, CISD, FVG, SMT" />
+          <Text style={styles.label}>Common ICT confluence tags</Text>
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginBottom:10}}>
+            {ICT_CONFLUENCE_PRESETS.map(value => {
+              const selected = reviewConfluences.split(",").some(item => item.trim().toLowerCase() === value.toLowerCase());
+              return <Pressable key={value} onPress={() => toggleReviewConfluence(value)} style={{padding:7,borderRadius:7,backgroundColor:selected?"#28735d":"#263b59"}}><Text style={{color:"white",fontSize:10}}>{value}</Text></Pressable>;
+            })}
+          </View>
           <Text style={styles.label}>Emotional state</Text>
           <View style={styles.segment}>
             {(["neutral","calm","confident","anxious","impulsive","frustrated","disciplined"] as const).map(value => (
