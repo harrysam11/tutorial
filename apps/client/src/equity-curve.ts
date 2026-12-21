@@ -28,7 +28,7 @@ export function calculateEquityCurve(rows:ClosedTradePnl[],startingBalance:strin
   if(!row.tradeId.trim()||ids.has(row.tradeId))throw new Error("Trade IDs must be non-empty and unique.");
   ids.add(row.tradeId);
   const time=Date.parse(row.closedAt);
-  if(!row.closedAt.trim()||!Number.isFinite(time))throw new Error("Every trade needs a valid actual close timestamp.");
+  if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(row.closedAt)||!Number.isFinite(time))throw new Error("Every trade needs a valid ISO actual close timestamp.");
   return{...row,time,pnl:parse(row.pnl,true)};
  }).sort((a,b)=>a.time-b.time||a.tradeId.localeCompare(b.tradeId));
  let peak=equity,maxDrawdown:Decimal={coefficient:0n,scale:0},maxDrawdownPercent:string|null=null;

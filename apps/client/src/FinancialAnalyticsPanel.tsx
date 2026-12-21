@@ -4,6 +4,7 @@ import type {JournalTrade,TradeExecution} from "./storage.types";
 import type {ConfirmedInstrumentSpec} from "./financial-analytics";
 import {calculateGrossTradePnl,sumGrossPnl} from "./financial-analytics";
 import {calculateMonetaryPerformance} from "./monetary-performance";
+import {calculateEquityCurve} from "./equity-curve";
 import {loadInstrumentSpecs,saveInstrumentSpec} from "./instrument-specs";
 import {summarizeExecutionFees} from "./execution-ledger";
 function Input({label,value,onChangeText,placeholder,keyboardType="default"}:{label:string;value:string;onChangeText:(v:string)=>void;placeholder:string;keyboardType?:"default"|"decimal-pad"}){
@@ -14,6 +15,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
  const [symbol,setSymbol]=useState(""),[multiplier,setMultiplier]=useState(""),[quoteCurrency,setQuoteCurrency]=useState("USD");
  const [accountCurrency,setAccountCurrency]=useState("USD"),[fxRate,setFxRate]=useState("1"),[source,setSource]=useState("");
  const [message,setMessage]=useState("");
+ const [startingBalance,setStartingBalance]=useState("");
  useEffect(()=>{let active=true;loadInstrumentSpecs().then(rows=>{if(active)setSpecs(rows);}).catch(e=>{if(active)setMessage(e instanceof Error?e.message:"Could not load instrument specifications.");});return()=>{active=false;};},[]);
  const calculations=useMemo(()=>trades.filter(t=>t.exit.trim()).map(trade=>{
   const spec=specs.find(s=>s.symbol===trade.symbol.toUpperCase()&&s.accountCurrency===activeCurrency.trim().toUpperCase());
@@ -24,6 +26,12 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
  const valid=calculations.filter(row=>row.pnl!==null),total=valid.length?sumGrossPnl(valid.map(row=>row.pnl!)):null;
  const performance=useMemo(()=>calculateMonetaryPerformance(valid.map(row=>({tradeId:row.trade.id,pnl:row.pnl!}))),[valid]);
  const fees=useMemo(()=>{try{return summarizeExecutionFees(executions);}catch{return[];}},[executions]);
+ const equity=useMemo(()=>{
+  const rows=valid.filter(row=>row.trade.closedAt).map(row=>({tradeId:row.trade.id,closedAt:row.trade.closedAt!,pnl:row.pnl!}));
+  if(!startingBalance.trim())return{result:null,error:"Enter an explicit starting balance to calculate the equity curve.",included:rows.length,missing:valid.length-rows.length};
+  try{return{result:calculateEquityCurve(rows,startingBalance.trim()),error:"",included:rows.length,missing:valid.length-rows.length};}
+  catch(e){return{result:null,error:e instanceof Error?e.message:"Equity curve unavailable.",included:rows.length,missing:valid.length-rows.length};}
+ },[valid,startingBalance]);
  async function save(){
   try{
    const next:ConfirmedInstrumentSpec={symbol:symbol.trim().toUpperCase(),contractMultiplier:multiplier.trim(),quoteCurrency:quoteCurrency.trim().toUpperCase(),accountCurrency:accountCurrency.trim().toUpperCase(),quoteToAccountRate:fxRate.trim(),confirmedByUser:true,confirmationSource:source.trim(),confirmedAt:new Date().toISOString()};
@@ -52,6 +60,24 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
    </View>)}
   </View>
   <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:9}}>Metrics use only closed trades with a matching confirmed specification in the selected account currency. Expectancy is average gross P&L per included trade; profit factor is gross wins divided by absolute gross losses. Costs are not deducted. This is not a time-ordered equity curve or drawdown calculation.</Text>
+  <View style={{height:1,backgroundColor:"#26384e",marginVertical:15}}/>
+  <Text style={{color:"#f4f7fb",fontWeight:"800"}}>Realized equity curve & drawdown</Text>
+  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Enter your actual starting account balance. Only trades with confirmed gross P&L and a recorded ISO close timestamp are included. Trades with unknown close time are excluded; no timestamps are inferred. Values are in {activeCurrency} and exclude fees, swaps and funding.</Text>
+  <Input label={"Starting balance ("+activeCurrency+")"} value={startingBalance} onChangeText={setStartingBalance} placeholder="Enter actual starting balance" keyboardType="decimal-pad"/>
+  {equity.result?<View style={{backgroundColor:"#0b1524",padding:12,borderRadius:9,marginTop:10}}>
+   <Text style={{color:"#a9ddc7",fontSize:19,fontWeight:"800"}}>{equity.result.endingBalance} {activeCurrency}</Text>
+   <Text style={{color:"#8fa0b5",fontSize:10,marginTop:4}}>Ending equity · net gross P&L {equity.result.netPnl}</Text>
+   <View style={{flexDirection:"row",gap:8,marginTop:10}}>
+    <View style={{flex:1}}><Text style={{color:"#8fa0b5",fontSize:10}}>Max drawdown</Text><Text style={{color:"#f4f7fb",fontWeight:"800"}}>{equity.result.maxDrawdown} {activeCurrency}</Text></View>
+    <View style={{flex:1}}><Text style={{color:"#8fa0b5",fontSize:10}}>Max drawdown %</Text><Text style={{color:"#f4f7fb",fontWeight:"800"}}>{equity.result.maxDrawdownPercent===null?"—":equity.result.maxDrawdownPercent+"%"}</Text></View>
+   </View>
+   <Text style={{color:"#8fa0b5",fontSize:10,marginTop:8}}>{equity.included} trades included · {equity.missing} closed trade(s) excluded because close time is unknown.</Text>
+   {equity.result.points.slice(-20).map(point=><View key={point.tradeId} style={{paddingTop:7,marginTop:7,borderTopWidth:1,borderTopColor:"#26384e"}}>
+    <Text style={{color:"#c5d2e3",fontSize:10}}>{new Date(point.closedAt).toLocaleString()} · {point.tradeId}</Text>
+    <Text style={{color:"#f4f7fb",fontSize:11}}>Equity {point.equity} · Drawdown {point.drawdown} {activeCurrency} ({point.drawdownPercent===null?"—":point.drawdownPercent+"%"})</Text>
+   </View>)}
+  </View>:<Text style={{color:"#e5c98d",fontSize:10,lineHeight:15,marginTop:8}}>{equity.error} {equity.missing?equity.missing+" trade(s) have unknown close time.":""}</Text>}
+
   {calculations.slice(0,30).map(row=><View key={row.trade.id} style={{paddingVertical:10,borderBottomWidth:1,borderBottomColor:"#26384e"}}>
    <Text style={{color:"#f2f6fb",fontWeight:"700"}}>{row.trade.symbol} · {row.trade.side}</Text>
    <Text style={{color:row.pnl===null?"#e5c98d":"#c5d2e3",fontSize:11,marginTop:3}}>{row.pnl===null?(row.error??"P&L unavailable"):activeCurrency+" "+row.pnl}</Text>

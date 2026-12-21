@@ -10,8 +10,8 @@ describe("realized equity curve",()=>{
   expect(result.points.map(x=>x.tradeId)).toEqual(["a","b","c"]);
   expect(result.endingBalance).toBe("970");
   expect(result.netPnl).toBe("-30");
-  expect(result.maxDrawdown).toBe("80");
-  expect(result.maxDrawdownPercent).toBe("7.27");
+  expect(result.maxDrawdown).toBe("130");
+  expect(result.maxDrawdownPercent).toBe("11.82");
  });
  it("uses deterministic ID ordering for equal close timestamps",()=>{
   const at="2026-12-01T10:00:00.000Z";
@@ -24,12 +24,12 @@ describe("realized equity curve",()=>{
  });
  it("rejects missing close timestamps, duplicate IDs and malformed amounts",()=>{
   expect(()=>calculateEquityCurve([{tradeId:"a",closedAt:"",pnl:"1"}],"100")).toThrow("actual close timestamp");
-  expect(()=>calculateEquityCurve([{tradeId:"a",closedAt:"2026-12-01",pnl:"1"},{tradeId:"a",closedAt:"2026-12-02",pnl:"2"}],"100")).toThrow("unique");
-  expect(()=>calculateEquityCurve([{tradeId:"a",closedAt:"2026-12-01",pnl:"NaN"}],"100")).toThrow("plain decimal");
+  expect(()=>calculateEquityCurve([{tradeId:"a",closedAt:"2026-12-01T00:00:00.000Z",pnl:"1"},{tradeId:"a",closedAt:"2026-12-02T00:00:00.000Z",pnl:"2"}],"100")).toThrow("unique");
+  expect(()=>calculateEquityCurve([{tradeId:"a",closedAt:"2026-12-01T00:00:00.000Z",pnl:"NaN"}],"100")).toThrow("plain decimal");
  });
  it("reports no percentage drawdown when the peak equity is zero",()=>{
-  const result=calculateEquityCurve([{tradeId:"a",closedAt:"2026-12-01",pnl:"-10"}],"0");
-  expect(result.maxDrawdown).toBe("0");
+  const result=calculateEquityCurve([{tradeId:"a",closedAt:"2026-12-01T00:00:00.000Z",pnl:"-10"}],"0");
+  expect(result.maxDrawdown).toBe("10");
   expect(result.points[0]?.drawdownPercent).toBeNull();
  });
 });
