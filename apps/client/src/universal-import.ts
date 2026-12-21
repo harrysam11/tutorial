@@ -71,3 +71,33 @@ export function mapImportedTrades(
   if(ignored.length)warnings.push(`Ignored columns: ${ignored.join(", ")}.`);
   return {trades,warnings};
 }
+
+export type ImportRowDiagnostic = { rowNumber:number; cells:string[]; trade:JournalTrade|null; error:string|null };
+export function diagnoseImportedRows(
+ analysis:ImportAnalysis,mapping:ImportMapping,idFactory:()=>string,now:()=>string=()=>new Date().toISOString()
+):{rows:ImportRowDiagnostic[];warnings:string[]}{
+ const rows:ImportRowDiagnostic[]=[];
+ for(let index=0;index<analysis.rows.length;index++){
+  const one={...analysis,rows:[analysis.rows[index]!]};
+  try{
+   const mapped=mapImportedTrades(one,mapping,idFactory,now);
+   rows.push({rowNumber:index+2,cells:analysis.rows[index]!,trade:mapped.trades[0]??null,error:null});
+  }catch(error){
+   rows.push({rowNumber:index+2,cells:analysis.rows[index]!,trade:null,error:error instanceof Error?error.message:"Invalid row."});
+  }
+ }
+ const warnings:string[]=[];
+ if(mapping.createdAt===undefined)warnings.push("No date column mapped: import time will be used for each trade.");
+ const used=new Set(Object.values(mapping));
+ const ignored=analysis.headers.filter((_,i)=>!used.has(i));
+ if(ignored.length)warnings.push(`Ignored columns: ${ignored.join(", ")}.`);
+ return {rows,warnings};
+}
+function tradeFingerprint(trade:JournalTrade):string{
+ return [trade.symbol.trim().toUpperCase(),trade.side,trade.entry,trade.exit,trade.quantity,trade.createdAt].join("\u001f");
+}
+export function removeDuplicateImportedTrades<T extends JournalTrade>(incoming:T[],existing:JournalTrade[]):{trades:T[];duplicates:number}{
+ const seen=new Set(existing.map(tradeFingerprint));const trades:T[]=[];let duplicates=0;
+ for(const trade of incoming){const key=tradeFingerprint(trade);if(seen.has(key)){duplicates++;continue;}seen.add(key);trades.push(trade);}
+ return {trades,duplicates};
+}

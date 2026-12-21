@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {analyzeTradeImport,mapImportedTrades} from "./universal-import";
+import {analyzeTradeImport,mapImportedTrades,diagnoseImportedRows,removeDuplicateImportedTrades} from "./universal-import";
 
 describe("universal import mapping",()=>{
  const ids=()=>{let n=0;return()=>String(++n);};
@@ -25,5 +25,24 @@ describe("universal import mapping",()=>{
   expect(()=>analyzeTradeImport('Symbol,Side,Entry,Qty\n"XAUUSD,long,1,1')).toThrow(/Unclosed/);
   const a=analyzeTradeImport("Symbol,Side,Entry,Qty\nXAUUSD,long,1,1");
   expect(()=>mapImportedTrades({...a,rows:[["XAUUSD","long","1"]]},a.suggested,ids())).toThrow(/fields/);
+ });
+});
+
+describe("import row diagnostics and duplicate reconciliation",()=>{
+ const ids=()=>{let n=0;return()=>String(++n);};
+ it("shows row-specific validation errors without losing valid row previews",()=>{
+  const a=analyzeTradeImport("Symbol,Side,Entry,Qty\nXAUUSD,long,2000,1\nEURUSD,unknown,1.1,2");
+  const result=diagnoseImportedRows(a,a.suggested,ids(),()=>"2026-02-01T00:00:00Z");
+  expect(result.rows[0]?.trade?.symbol).toBe("XAUUSD");
+  expect(result.rows[0]?.error).toBeNull();
+  expect(result.rows[1]?.trade).toBeNull();
+  expect(result.rows[1]?.error).toContain("invalid symbol, side");
+ });
+ it("removes exact duplicates against local data and within the import batch",()=>{
+  const a=analyzeTradeImport("Symbol,Side,Entry,Exit,Qty,Date\nXAUUSD,long,2000,2010,1,2026-02-01T00:00:00Z\nXAUUSD,long,2000,2010,1,2026-02-01T00:00:00Z\nEURUSD,short,1.2,1.1,2,2026-02-02T00:00:00Z");
+  const mapped=mapImportedTrades(a,a.suggested,ids());
+  const result=removeDuplicateImportedTrades(mapped.trades,[mapped.trades[0]!]);
+  expect(result.trades).toHaveLength(1);
+  expect(result.duplicates).toBe(2);
  });
 });
