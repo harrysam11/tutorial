@@ -44,23 +44,23 @@ export function analyzeTradeImport(input:string):ImportAnalysis{
 }
 function sourceFormat(delimiter:ImportDelimiter):"csv"|"tsv"|"semicolon-csv"{return delimiter==="\t"?"tsv":delimiter===";"?"semicolon-csv":"csv";}
 export function mapImportedTrades(analysis:ImportAnalysis,mapping:ImportMapping,idFactory:()=>string,now:()=>string=()=>new Date().toISOString()):{trades:JournalTrade[];warnings:string[]}{
- for(const field of ["symbol","side","entry","quantity"] as const)if(!Number.isInteger(mapping[field])||mapping[field]!<0||mapping[field]!>=analysis.headers.length)throw new Error(\`Choose a source column for \${field} before importing.\`);
+ for(const field of ["symbol","side","entry","quantity"] as const)if(!Number.isInteger(mapping[field])||mapping[field]!<0||mapping[field]!>=analysis.headers.length)throw new Error(`Choose a source column for ${field} before importing.`);
  const mappingSnapshot:Record<string,number|null>={};for(const field of Object.keys(ALIASES) as ImportField[])mappingSnapshot[field]=mapping[field]??null;
  const warnings:string[]=[];
  const trades=analysis.rows.map((cells,index)=>{
-  if(cells.length!==analysis.headers.length)throw new Error(\`Row \${index+2} has \${cells.length} fields; expected \${analysis.headers.length}.\`);
+  if(cells.length!==analysis.headers.length)throw new Error(`Row ${index+2} has ${cells.length} fields; expected ${analysis.headers.length}.`);
   const get=(field:ImportField)=>mapping[field]===undefined?"":(cells[mapping[field]!]??"").trim();
   const symbol=get("symbol").toUpperCase(),rawSide=get("side").toLowerCase();
   const side:Side|null=["long","buy","b"].includes(rawSide)?"Long":["short","sell","s"].includes(rawSide)?"Short":null;
   const entry=get("entry"),exit=get("exit"),quantity=get("quantity"),rawDate=get("createdAt"),createdAt=rawDate||now();
-  if(!/^[A-Z0-9._:/ -]{1,32}$/.test(symbol)||!side||!DECIMAL.test(entry)||!DECIMAL.test(quantity)||(exit!==""&&!DECIMAL.test(exit)))throw new Error(\`Row \${index+2} has an invalid symbol, side, price or quantity. Nothing was imported.\`);
-  if(rawDate&&(!/^\d{4}-\d{2}-\d{2}(?:[Tt ][0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][0-2]\d:[0-5]\d)?)?$/.test(rawDate)||!Number.isFinite(Date.parse(rawDate))))throw new Error(\`Row \${index+2} has an unrecognized or ambiguous date. Use YYYY-MM-DD or ISO 8601 date/time, or ignore that column.\`);
+  if(!/^[A-Z0-9._:/ -]{1,32}$/.test(symbol)||!side||!DECIMAL.test(entry)||!DECIMAL.test(quantity)||(exit!==""&&!DECIMAL.test(exit)))throw new Error(`Row ${index+2} has an invalid symbol, side, price or quantity. Nothing was imported.`);
+  if(rawDate&&(!/^\d{4}-\d{2}-\d{2}(?:[Tt ][0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][0-2]\d:[0-5]\d)?)?$/.test(rawDate)||!Number.isFinite(Date.parse(rawDate))))throw new Error(`Row ${index+2} has an unrecognized or ambiguous date. Use YYYY-MM-DD or ISO 8601 date/time, or ignore that column.`);
   const importMetadata={sourceFormat:sourceFormat(analysis.delimiter),headers:[...analysis.headers],rawRow:[...cells],mapping:{...mappingSnapshot}};
-  if(importMetadata.headers.reduce((n,v)=>n+v.length,0)+importMetadata.rawRow.reduce((n,v)=>n+v.length,0)>20_000)throw new Error(\`Row \${index+2} is too large to retain as import source metadata.\`);
+  if(importMetadata.headers.reduce((n,v)=>n+v.length,0)+importMetadata.rawRow.reduce((n,v)=>n+v.length,0)>20_000)throw new Error(`Row ${index+2} is too large to retain as import source metadata.`);
   return{id:"trade-"+idFactory(),symbol,side,entry,exit,quantity,createdAt,syncState:"pending" as const,importMetadata};
  });
  if(mapping.createdAt===undefined)warnings.push("No date column mapped: import time will be used for each trade.");
- const used=new Set(Object.values(mapping)),ignored=analysis.headers.filter((_,i)=>!used.has(i));if(ignored.length)warnings.push(\`Ignored columns: \${ignored.join(", ")}.\`);
+ const used=new Set(Object.values(mapping)),ignored=analysis.headers.filter((_,i)=>!used.has(i));if(ignored.length)warnings.push(`Ignored columns: ${ignored.join(", ")}.`);
  return{trades,warnings};
 }
 export type ImportRowDiagnostic={rowNumber:number;cells:string[];trade:JournalTrade|null;error:string|null};
@@ -68,7 +68,7 @@ export function diagnoseImportedRows(analysis:ImportAnalysis,mapping:ImportMappi
  const rows:ImportRowDiagnostic[]=[];
  for(let index=0;index<analysis.rows.length;index++){const one={...analysis,rows:[analysis.rows[index]!]};try{const mapped=mapImportedTrades(one,mapping,idFactory,now);rows.push({rowNumber:index+2,cells:analysis.rows[index]!,trade:mapped.trades[0]??null,error:null});}catch(error){rows.push({rowNumber:index+2,cells:analysis.rows[index]!,trade:null,error:error instanceof Error?error.message:"Invalid row."});}}
  const warnings:string[]=[];if(mapping.createdAt===undefined)warnings.push("No date column mapped: import time will be used for each trade.");
- const used=new Set(Object.values(mapping)),ignored=analysis.headers.filter((_,i)=>!used.has(i));if(ignored.length)warnings.push(\`Ignored columns: \${ignored.join(", ")}.\`);
+ const used=new Set(Object.values(mapping)),ignored=analysis.headers.filter((_,i)=>!used.has(i));if(ignored.length)warnings.push(`Ignored columns: ${ignored.join(", ")}.`);
  return{rows,warnings};
 }
 function tradeFingerprint(trade:JournalTrade):string{return[trade.symbol.trim().toUpperCase(),trade.side,trade.entry,trade.exit,trade.quantity,trade.createdAt].join("\u001f");}
