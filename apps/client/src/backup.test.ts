@@ -12,7 +12,8 @@ import type { JournalTrade, TradeExecution } from "./storage.types";
 const trades: JournalTrade[] = [{
   id: "trade-1", symbol: "XAUUSD", side: "Long", entry: "2650.50",
   exit: "2660.25", quantity: "0.10", createdAt: "2026-12-19T00:00:00.000Z",
-  syncState: "pending"
+  syncState: "pending", setup: "OTE continuation", confluences: ["Liquidity sweep", "CISD", "FVG"],
+  emotion: "disciplined", notes: "Waited for confirmation.", lesson: "Keep the invalidation beyond the sweep."
 }];
 const executions: TradeExecution[] = [{
   id: "exec-1", tradeId: "trade-1", action: "close",

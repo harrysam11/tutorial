@@ -45,11 +45,36 @@ function validateTrades(value: unknown): JournalTrade[] {
         typeof row.createdAt !== "string" || row.createdAt.length > 64 || !Number.isFinite(Date.parse(row.createdAt))) {
       throw new Error(`Invalid or duplicate trade data at row ${index + 1}; import was stopped.`);
     }
+    const optionalText = (field: unknown, name: string, max: number): string | undefined => {
+      if (field === undefined) return undefined;
+      if (typeof field !== "string" || field.length > max) throw new Error("Invalid " + name + " in trade row " + (index + 1) + ".");
+      return field;
+    };
+    const setup = optionalText(row.setup, "setup", 80);
+    const emotion = optionalText(row.emotion, "emotion", 32);
+    const notes = optionalText(row.notes, "review notes", 5000);
+    const lesson = optionalText(row.lesson, "lesson", 2000);
+    let confluences: string[] | undefined;
+    if (row.confluences !== undefined) {
+      if (!Array.isArray(row.confluences) || row.confluences.length > 20 ||
+          row.confluences.some(value => typeof value !== "string" || value.length > 64)) {
+        throw new Error("Invalid confluences in trade row " + (index + 1) + ".");
+      }
+      confluences = row.confluences as string[];
+    }
+    if (emotion !== undefined && !["neutral","calm","confident","anxious","impulsive","frustrated","disciplined"].includes(emotion)) {
+      throw new Error("Unsupported emotion in trade row " + (index + 1) + ".");
+    }
     seenIds.add(row.id);
     return {
       id: row.id, symbol: row.symbol, side: row.side as Side,
       entry: row.entry, exit: row.exit as string, quantity: row.quantity,
-      createdAt: row.createdAt, syncState: "pending"
+      createdAt: row.createdAt, syncState: "pending",
+      ...(setup !== undefined ? { setup } : {}),
+      ...(confluences !== undefined ? { confluences } : {}),
+      ...(emotion !== undefined ? { emotion } : {}),
+      ...(notes !== undefined ? { notes } : {}),
+      ...(lesson !== undefined ? { lesson } : {})
     };
   });
 }
