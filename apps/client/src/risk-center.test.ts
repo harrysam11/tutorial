@@ -13,6 +13,9 @@ describe("risk center position sizing",()=>{
   expect(()=>calculatePositionSize({equity:"10000",riskPercent:"1",entry:"100",stop:"100",valuePerPriceUnit:"1",side:"Long"})).toThrow(/below entry/);
   expect(()=>calculatePositionSize({equity:"10000",riskPercent:"1",entry:"100",stop:"99",valuePerPriceUnit:"0",side:"Long"})).toThrow(/greater than zero/);
  });
+ it("keeps daily loss percentage accurate for very large decimal balances",()=>{
+  expect(calculateDailyLossStatus("9".repeat(63),"1"+"0".repeat(63)).usedPercent).toBe(90);
+ });
  it("tracks daily loss without mixing currency conversions",()=>{
   expect(calculateDailyLossStatus("25","100")).toEqual({remaining:"75",usedPercent:25,limitReached:false});
   expect(calculateDailyLossStatus("100","100")).toEqual({remaining:"0",usedPercent:100,limitReached:true});

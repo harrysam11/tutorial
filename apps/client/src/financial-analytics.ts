@@ -5,7 +5,7 @@ export type ConfirmedInstrumentSpec = {
   contractMultiplier: string;
   quoteCurrency: string;
   accountCurrency: string;
-  /** Quote-currency units converted into one account-currency unit. */
+  /** Account-currency units received for one quote-currency unit. */
   quoteToAccountRate: string;
   confirmedByUser: boolean;
   confirmationSource: string;
