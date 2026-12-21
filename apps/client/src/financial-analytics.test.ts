@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateGrossTradePnl, type ConfirmedInstrumentSpec } from "./financial-analytics";
+import { calculateGrossTradePnl, sumGrossPnl, type ConfirmedInstrumentSpec } from "./financial-analytics";
 import type { JournalTrade } from "./storage.types";
 
 const trade = (overrides: Partial<JournalTrade> = {}): JournalTrade => ({
@@ -54,4 +54,12 @@ describe("explicit-spec gross P&L", () => {
     );
     expect(result.grossPnl).toBe("0.0000000000000000001");
   });
+});
+
+describe("gross P&L aggregation",()=>{
+ it("sums positive and negative amounts exactly",()=>{
+  expect(sumGrossPnl(["100.50","-25.25","0.75"])).toBe("76");
+  expect(sumGrossPnl(["0.0000000000000000001","-0.0000000000000000002"])).toBe("-0.0000000000000000001");
+ });
+ it("rejects malformed signed values",()=>expect(()=>sumGrossPnl(["10","NaN"])).toThrow("signed plain decimal"));
 });

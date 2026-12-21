@@ -110,3 +110,15 @@ export function calculateGrossTradePnl(
     method: "price-difference × quantity × contract-multiplier × FX"
   };
 }
+
+function parseSignedDecimal(value:string):Decimal{
+ if(typeof value!=="string"||value.length===0||value.length>MAX_DECIMAL_LENGTH||! /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value))throw new Error("Gross P&L values must be signed plain decimal strings.");
+ const negative=value.startsWith("-"),unsigned=negative?value.slice(1):value,parsed=parseDecimal(unsigned,"Gross P&L");
+ return{coefficient:negative?-parsed.coefficient:parsed.coefficient,scale:parsed.scale};
+}
+/** Exact sum of signed gross P&L values in one account currency. */
+export function sumGrossPnl(values:string[]):string{
+ let total:Decimal={coefficient:0n,scale:0};
+ for(const value of values){const next=parseSignedDecimal(value),scale=Math.max(total.scale,next.scale);const a=total.coefficient*10n**BigInt(scale-total.scale),b=next.coefficient*10n**BigInt(scale-next.scale);total={coefficient:a+b,scale};}
+ return formatDecimal(total);
+}

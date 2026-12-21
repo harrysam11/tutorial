@@ -1,0 +1,63 @@
+import React,{useEffect,useMemo,useState} from "react";
+import {Pressable,Text,TextInput,View} from "react-native";
+import type {JournalTrade,TradeExecution} from "./storage.types";
+import type {ConfirmedInstrumentSpec} from "./financial-analytics";
+import {calculateGrossTradePnl,sumGrossPnl} from "./financial-analytics";
+import {loadInstrumentSpecs,saveInstrumentSpec} from "./instrument-specs";
+import {summarizeExecutionFees} from "./execution-ledger";
+function Input({label,value,onChangeText,placeholder,keyboardType="default"}:{label:string;value:string;onChangeText:(v:string)=>void;placeholder:string;keyboardType?:"default"|"decimal-pad"}){
+ return <View style={{marginTop:9,flex:1}}><Text style={{color:"#b8c5d5",fontSize:11,fontWeight:"700",marginBottom:6}}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#7f8a9b" keyboardType={keyboardType} autoCapitalize="characters" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:10,fontSize:13}}/></View>;
+}
+export default function FinancialAnalyticsPanel({trades,executions}:{trades:JournalTrade[];executions:TradeExecution[]}){
+ const [specs,setSpecs]=useState<ConfirmedInstrumentSpec[]>([]),[activeCurrency,setActiveCurrency]=useState("USD");
+ const [symbol,setSymbol]=useState(""),[multiplier,setMultiplier]=useState(""),[quoteCurrency,setQuoteCurrency]=useState("USD");
+ const [accountCurrency,setAccountCurrency]=useState("USD"),[fxRate,setFxRate]=useState("1"),[source,setSource]=useState("");
+ const [message,setMessage]=useState("");
+ useEffect(()=>{let active=true;loadInstrumentSpecs().then(rows=>{if(active)setSpecs(rows);}).catch(e=>{if(active)setMessage(e instanceof Error?e.message:"Could not load instrument specifications.");});return()=>{active=false;};},[]);
+ const calculations=useMemo(()=>trades.filter(t=>t.exit.trim()).map(trade=>{
+  const spec=specs.find(s=>s.symbol===trade.symbol.toUpperCase()&&s.accountCurrency===activeCurrency.trim().toUpperCase());
+  if(!spec)return{trade,pnl:null,error:"No confirmed specification for "+activeCurrency+"."};
+  try{return{trade,pnl:calculateGrossTradePnl(trade,spec).grossPnl,error:null};}
+  catch(e){return{trade,pnl:null,error:e instanceof Error?e.message:"P&L unavailable."};}
+ }),[trades,specs,activeCurrency]);
+ const valid=calculations.filter(row=>row.pnl!==null),total=valid.length?sumGrossPnl(valid.map(row=>row.pnl!)):null;
+ const fees=useMemo(()=>{try{return summarizeExecutionFees(executions);}catch{return[];}},[executions]);
+ async function save(){
+  try{
+   const next:ConfirmedInstrumentSpec={symbol:symbol.trim().toUpperCase(),contractMultiplier:multiplier.trim(),quoteCurrency:quoteCurrency.trim().toUpperCase(),accountCurrency:accountCurrency.trim().toUpperCase(),quoteToAccountRate:fxRate.trim(),confirmedByUser:true,confirmationSource:source.trim(),confirmedAt:new Date().toISOString()};
+   const rows=await saveInstrumentSpec(next);setSpecs(rows);setActiveCurrency(next.accountCurrency);setSymbol("");setMultiplier("");setSource("");setMessage("Confirmed specification saved locally and included in encrypted backups.");
+  }catch(e){setMessage(e instanceof Error?e.message:"Could not save this specification.");}
+ }
+ const button=(label:string,fn:()=>void)=><Pressable accessibilityRole="button" onPress={fn} style={{backgroundColor:"#263b59",padding:11,borderRadius:8,marginTop:12}}><Text style={{color:"white",fontWeight:"700",textAlign:"center"}}>{label}</Text></Pressable>;
+ return <View style={{backgroundColor:"#111d2e",borderColor:"#24354b",borderWidth:1,borderRadius:16,padding:17,marginBottom:27}}>
+  <Text style={{color:"#f4f7fb",fontSize:18,fontWeight:"800"}}>Financial analytics · gross P&L</Text>
+  <Text style={{color:"#8fa0b5",fontSize:11,lineHeight:17,marginTop:5}}>Calculations require your confirmed contract multiplier and quote-to-account FX rate. No market specifications or conversions are guessed. Gross P&L excludes commissions, swaps, funding and other costs. It uses trade-header entry, exit and quantity; partial execution aggregation and historical FX rates are not implemented. Specifications are local to this device; encrypted backups preserve them.</Text>
+  <Input label="Show account currency" value={activeCurrency} onChangeText={v=>setActiveCurrency(v.toUpperCase())} placeholder="USD"/>
+  <View style={{backgroundColor:"#0b1524",padding:12,borderRadius:9,marginTop:12}}>
+   <Text style={{color:"#91a3b9",fontSize:10,fontWeight:"700"}}>CONFIRMED GROSS P&L · {activeCurrency}</Text>
+   <Text style={{color:"#a9ddc7",fontSize:23,fontWeight:"800",marginTop:4}}>{total===null?"—":total}</Text>
+   <Text style={{color:"#8fa0b5",fontSize:10,marginTop:4}}>{valid.length} closed trade(s) calculated · {calculations.length-valid.length} require a matching specification or valid inputs.</Text>
+  </View>
+  {calculations.slice(0,30).map(row=><View key={row.trade.id} style={{paddingVertical:10,borderBottomWidth:1,borderBottomColor:"#26384e"}}>
+   <Text style={{color:"#f2f6fb",fontWeight:"700"}}>{row.trade.symbol} · {row.trade.side}</Text>
+   <Text style={{color:row.pnl===null?"#e5c98d":"#c5d2e3",fontSize:11,marginTop:3}}>{row.pnl===null?(row.error??"P&L unavailable"):activeCurrency+" "+row.pnl}</Text>
+  </View>)}
+  {calculations.length>30?<Text style={{color:"#91a3b9",fontSize:10,marginTop:6}}>Showing first 30 closed trades.</Text>:null}
+  <Text style={{color:"#91a3b9",fontSize:10,marginTop:10}}>Execution fees (not deducted from gross P&L): {fees.length?fees.map(f=>f.currency+" "+f.totalFee).join(" · "):"No valid fee totals recorded."}</Text>
+  <View style={{height:1,backgroundColor:"#26384e",marginVertical:16}}/>
+  <Text style={{color:"#f4f7fb",fontWeight:"800"}}>Add / update confirmed instrument specification</Text>
+  <Input label="Instrument symbol" value={symbol} onChangeText={setSymbol} placeholder="e.g. XAUUSD"/>
+  <View style={{flexDirection:"row",gap:9}}>
+   <Input label="Contract multiplier" value={multiplier} onChangeText={setMultiplier} placeholder="Verified value" keyboardType="decimal-pad"/>
+   <Input label="Quote currency" value={quoteCurrency} onChangeText={v=>setQuoteCurrency(v.toUpperCase())} placeholder="USD"/>
+  </View>
+  <View style={{flexDirection:"row",gap:9}}>
+   <Input label="Account currency" value={accountCurrency} onChangeText={v=>setAccountCurrency(v.toUpperCase())} placeholder="USD"/>
+   <Input label="Account currency per 1 quote unit" value={fxRate} onChangeText={setFxRate} placeholder="1.0" keyboardType="decimal-pad"/>
+  </View>
+  <Input label="Where did you verify this specification / FX rate?" value={source} onChangeText={setSource} placeholder="e.g. official contract specification or account statement"/>
+  {button("I confirm and save this specification",()=>void save())}
+  {specs.length?<View style={{marginTop:12}}><Text style={{color:"#b8c5d5",fontWeight:"700",fontSize:11}}>Saved local specifications</Text>{specs.map(s=><Text key={s.symbol+"::"+s.accountCurrency} style={{color:"#9fc9e9",fontSize:10,marginTop:5}}>{s.symbol} · {s.contractMultiplier} · {s.quoteCurrency} → {s.accountCurrency} @ {s.quoteToAccountRate}</Text>)}</View>:null}
+  {message?<Text accessibilityLiveRegion="polite" style={{color:"#9fc9e9",fontSize:11,lineHeight:16,marginTop:10}}>{message}</Text>:null}
+ </View>;
+}

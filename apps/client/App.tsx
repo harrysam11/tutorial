@@ -12,6 +12,8 @@ import UniversalImportPanel from "./src/UniversalImportPanel";
 import RiskCenterPanel from "./src/RiskCenterPanel";
 import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
 import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
+import { loadInstrumentSpecs, assertInstrumentSpecMerge, mergeInstrumentSpecs } from "./src/instrument-specs";
+import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
 
@@ -181,7 +183,8 @@ export default function App() {
   async function exportBackup() {
     setBackupBusy(true);
     try {
-      const result = await createEncryptedBackup(trades, backupPassphrase, executions);
+      const specs = await loadInstrumentSpecs();
+      const result = await createEncryptedBackup(trades, backupPassphrase, executions, specs);
       setBackupText(result);
       setMessage("Encrypted backup created. Copy and store it safely with your backup passphrase.");
     } catch (error) {
@@ -195,11 +198,13 @@ export default function App() {
     setBackupBusy(true);
     try {
       const restored = await openEncryptedBackup(restoreText, backupPassphrase);
+      await assertInstrumentSpecMerge(restored.instrumentSpecs);
       const count = await mergeTrades(restored.trades);
       for (const execution of restored.executions) await saveExecution(execution);
+      const specCount = await mergeInstrumentSpecs(restored.instrumentSpecs);
       await refreshTrades();
       setRestoreText("");
-      setMessage(`Backup checked. ${count} new trade entr${count === 1 ? "y was" : "ies were"} and ${restored.executions.length} executions restored.`);
+      setMessage(`Backup checked. ${count} new trade entr${count === 1 ? "y was" : "ies were"} and ${restored.executions.length} executions restored; ${specCount} instrument specifications added.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not restore this backup.");
     } finally {
@@ -270,6 +275,7 @@ export default function App() {
           <Text style={styles.message}>Price-direction outcomes only, not monetary P&L. Use consistent setup names for useful comparisons.</Text>
         </View>
         <RiskCenterPanel />
+        <FinancialAnalyticsPanel trades={trades} executions={executions} />
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
         <View style={styles.panel}>
           <Field label="Instrument" value={symbol} onChangeText={setSymbol} placeholder="e.g. XAUUSD" />

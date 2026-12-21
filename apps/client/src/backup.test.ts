@@ -8,6 +8,7 @@ vi.mock("expo-crypto", () => ({
 }));
 import { createEncryptedBackup, openEncryptedBackup } from "./backup";
 import type { JournalTrade, TradeExecution } from "./storage.types";
+import type { ConfirmedInstrumentSpec } from "./financial-analytics";
 
 const trades: JournalTrade[] = [{
   id: "trade-1", symbol: "XAUUSD", side: "Long", entry: "2650.50",
@@ -15,6 +16,7 @@ const trades: JournalTrade[] = [{
   syncState: "pending", setup: "OTE continuation", confluences: ["Liquidity sweep", "CISD", "FVG"],
   emotion: "disciplined", notes: "Waited for confirmation.", lesson: "Keep the invalidation beyond the sweep."
 }];
+const instrumentSpecs: ConfirmedInstrumentSpec[] = [{symbol:"XAUUSD",contractMultiplier:"100",quoteCurrency:"USD",accountCurrency:"USD",quoteToAccountRate:"1",confirmedByUser:true,confirmationSource:"Official contract specification",confirmedAt:"2026-12-19T00:00:00.000Z"}];
 const executions: TradeExecution[] = [{
   id: "exec-1", tradeId: "trade-1", action: "close",
   occurredAt: "2026-12-19T01:00:00.000Z", quantity: "0.05", price: "2655.25",
@@ -23,14 +25,14 @@ const executions: TradeExecution[] = [{
 
 describe("encrypted local backups", () => {
   it("round trips trades and execution records using a passphrase", async () => {
-    const backup = await createEncryptedBackup(trades, "correct horse battery staple", executions);
+    const backup = await createEncryptedBackup(trades, "correct horse battery staple", executions, instrumentSpecs);
     const restored = await openEncryptedBackup(backup, "correct horse battery staple");
-    expect(restored).toEqual({ trades, executions });
+    expect(restored).toEqual({ trades, executions, instrumentSpecs });
   });
   it("round trips a backup without executions", async () => {
     const backup = await createEncryptedBackup(trades, "correct horse battery staple");
     const restored = await openEncryptedBackup(backup, "correct horse battery staple");
-    expect(restored).toEqual({ trades, executions: [] });
+    expect(restored).toEqual({ trades, executions: [], instrumentSpecs: [] });
   });
   it("rejects a wrong passphrase", async () => {
     const backup = await createEncryptedBackup(trades, "correct horse battery staple", executions);
@@ -59,4 +61,16 @@ describe("encrypted local backups", () => {
     await expect(createEncryptedBackup([sample, { ...sample }], "correct horse battery staple"))
       .rejects.toThrow("Invalid or duplicate trade data");
   });
+});
+
+describe("encrypted instrument specification backup",()=>{
+ it("round trips confirmed instrument specifications",async()=>{
+  const backup=await createEncryptedBackup(trades,"correct horse battery staple",executions,instrumentSpecs);
+  const restored=await openEncryptedBackup(backup,"correct horse battery staple");
+  expect(restored.instrumentSpecs).toEqual(instrumentSpecs);
+ });
+ it("rejects unconfirmed instrument specifications",async()=>{
+  await expect(createEncryptedBackup(trades,"correct horse battery staple",[],[{...instrumentSpecs[0]!,confirmedByUser:false}]))
+   .rejects.toThrow("explicit user confirmation");
+ });
 });
