@@ -74,3 +74,16 @@ describe("encrypted instrument specification backup",()=>{
    .rejects.toThrow("explicit user confirmation");
  });
 });
+
+describe("encrypted import-source preservation",()=>{
+ it("round trips source headers, cell values and the mapping used",async()=>{
+  const imported:JournalTrade={...trades[0]!,importMetadata:{sourceFormat:"tsv",headers:["Symbol","Side","Entry","Qty","Comment"],rawRow:["XAUUSD","buy","2650.50","0.10","manual source"],mapping:{symbol:0,side:1,entry:2,exit:null,quantity:3,createdAt:null}}};
+  const backup=await createEncryptedBackup([imported],"correct horse battery staple");
+  const restored=await openEncryptedBackup(backup,"correct horse battery staple");
+  expect(restored.trades[0]?.importMetadata).toEqual(imported.importMetadata);
+ });
+ it("rejects malformed preserved import source data",async()=>{
+  const imported:JournalTrade={...trades[0]!,importMetadata:{sourceFormat:"csv",headers:["Symbol"],rawRow:["XAUUSD","extra"],mapping:{symbol:0}}};
+  await expect(createEncryptedBackup([imported],"correct horse battery staple")).rejects.toThrow("Invalid preserved import source data");
+ });
+});

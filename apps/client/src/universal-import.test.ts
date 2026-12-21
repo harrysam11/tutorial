@@ -46,3 +46,18 @@ describe("import row diagnostics and duplicate reconciliation",()=>{
   expect(result.duplicates).toBe(2);
  });
 });
+
+describe("CSV, TSV and semicolon import",()=>{
+ const ids=()=>{let n=0;return()=>String(++n);};
+ it("detects tab-separated cells copied from a spreadsheet and preserves source values",()=>{
+  const a=analyzeTradeImport("Symbol\tSide\tEntry\tExit\tQty\tComment\nXAUUSD\tbuy\t2000\t2010\t1\tCopied from Excel");
+  expect(a.delimiter).toBe("\t");
+  const result=mapImportedTrades(a,a.suggested,ids,()=>"2026-12-21T00:00:00Z");
+  expect(result.trades[0]?.importMetadata).toMatchObject({sourceFormat:"tsv",headers:a.headers,rawRow:a.rows[0],mapping:{symbol:0,side:1,entry:2,exit:3,quantity:4,createdAt:null}});
+ });
+ it("detects semicolon-delimited CSV without splitting quoted separators",()=>{
+  const a=analyzeTradeImport('Symbol;Side;Entry;Qty;Comment\nEURUSD;sell;1.2;2;"fees; rollover"');
+  expect(a.delimiter).toBe(";");
+  expect(a.rows[0]?.[4]).toBe("fees; rollover");
+ });
+});

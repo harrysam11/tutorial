@@ -21,7 +21,7 @@ export default function UniversalImportPanel({onImported}:{onImported:()=>Promis
  const button=(label:string,onPress:()=>void,disabled=false)=> <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={{padding:12,marginTop:8,borderRadius:8,backgroundColor:disabled?"#777":"#263b59"}}><Text style={{color:"white",fontWeight:"600"}}>{label}</Text></Pressable>;
  return <View style={{backgroundColor:"#121c2b",padding:16,borderRadius:14,marginTop:12}}>
   <Text style={{color:"white",fontSize:18,fontWeight:"700"}}>Universal trade import</Text>
-  <Text style={{color:"#b8c5d8",marginTop:6}}>Paste CSV from any source. Map its columns yourself; unknown columns are ignored, never guessed. Excel files and direct broker connections are not enabled in this version.</Text>
+  <Text style={{color:"#b8c5d8",marginTop:6}}>Paste CSV, semicolon-delimited CSV or tab-separated cells copied from Excel. Source headers, row values and the mapping are retained locally and in encrypted backups. Unknown columns are ignored only after review. Direct .xlsx file uploads and broker connections are not enabled yet.</Text>
   <TextInput multiline value={source} onChangeText={v=>{setSource(v);setAnalysis(null);setPreview(null);}} placeholder="Paste CSV header and rows here…" placeholderTextColor="#8290a4" autoCapitalize="none" style={{backgroundColor:"#202d40",color:"white",padding:12,minHeight:120,marginTop:12,borderRadius:8,textAlignVertical:"top"}}/>
   {button("Inspect columns",inspect,!source.trim()||busy)}
   {analysis?<View style={{marginTop:12}}>

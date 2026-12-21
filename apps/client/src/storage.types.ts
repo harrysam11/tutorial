@@ -1,5 +1,7 @@
 export type Side = "Long" | "Short";
 
+export type TradeImportMetadata = { sourceFormat: "csv" | "tsv" | "semicolon-csv"; headers: string[]; rawRow: string[]; mapping: Record<string, number | null> };
+
 export type JournalTrade = {
   id: string;
   symbol: string;
@@ -15,6 +17,8 @@ export type JournalTrade = {
   emotion?: string;
   notes?: string;
   lesson?: string;
+  /** Parsed original source row and field mapping; local-only and included in encrypted backups. */
+  importMetadata?: TradeImportMetadata;
 };
 
 export type TradeExecution = {

@@ -122,15 +122,17 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
       if (remote.deleted_at) {
         await db.runAsync("DELETE FROM journal_trades WHERE id = ?", remote.id);
       } else {
+        const previousTrade = previous ? JSON.parse(previous.payload) as JournalTrade : undefined;
         const local: JournalTrade = {
           id: remote.id,
-          symbol: previous ? (JSON.parse(previous.payload) as JournalTrade).symbol : remote.symbol,
+          symbol: previousTrade?.symbol ?? remote.symbol,
           side: remote.side === "long" ? "Long" : "Short",
           entry: String(remote.entry_price),
           exit: remote.exit_price === null ? "" : String(remote.exit_price),
           quantity: String(remote.quantity),
           createdAt: remote.opened_at,
           syncState: "synced",
+          ...(previousTrade?.importMetadata ? { importMetadata: previousTrade.importMetadata } : {}),
           ...reviewFieldsFromRemote(remote.review_metadata)
         };
         await db.runAsync(

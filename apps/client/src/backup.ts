@@ -68,6 +68,22 @@ function validateTrades(value: unknown): JournalTrade[] {
     if (emotion !== undefined && !["neutral","calm","confident","anxious","impulsive","frustrated","disciplined"].includes(emotion)) {
       throw new Error("Unsupported emotion in trade row " + (index + 1) + ".");
     }
+    let importMetadata: JournalTrade["importMetadata"];
+    if (row.importMetadata !== undefined) {
+      const meta = row.importMetadata as Record<string, unknown>;
+      if (!meta || typeof meta !== "object" || !["csv","tsv","semicolon-csv"].includes(String(meta.sourceFormat)) ||
+          !Array.isArray(meta.headers) || meta.headers.length < 1 || meta.headers.length > 100 ||
+          !Array.isArray(meta.rawRow) || meta.rawRow.length !== meta.headers.length ||
+          meta.headers.some(v => typeof v !== "string" || v.length > 256) ||
+          meta.rawRow.some(v => typeof v !== "string" || v.length > 4096) ||
+          !meta.mapping || typeof meta.mapping !== "object" || Array.isArray(meta.mapping) ||
+          Object.keys(meta.mapping as object).some(key => !["symbol","side","entry","exit","quantity","createdAt"].includes(key)) ||
+          Object.values(meta.mapping as Record<string, unknown>).some(v => v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= meta.headers.length)) ||
+          (meta.headers as string[]).reduce((n,v)=>n+v.length,0)+(meta.rawRow as string[]).reduce((n,v)=>n+v.length,0)>20_000) {
+        throw new Error("Invalid preserved import source data in trade row " + (index + 1) + ".");
+      }
+      importMetadata = { sourceFormat: meta.sourceFormat as "csv"|"tsv"|"semicolon-csv", headers: meta.headers as string[], rawRow: meta.rawRow as string[], mapping: meta.mapping as Record<string,number|null> };
+    }
     seenIds.add(row.id);
     return {
       id: row.id, symbol: row.symbol, side: row.side as Side,
@@ -77,7 +93,8 @@ function validateTrades(value: unknown): JournalTrade[] {
       ...(confluences !== undefined ? { confluences } : {}),
       ...(emotion !== undefined ? { emotion } : {}),
       ...(notes !== undefined ? { notes } : {}),
-      ...(lesson !== undefined ? { lesson } : {})
+      ...(lesson !== undefined ? { lesson } : {}),
+      ...(importMetadata !== undefined ? { importMetadata } : {})
     };
   });
 }
