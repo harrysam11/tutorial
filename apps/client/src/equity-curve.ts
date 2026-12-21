@@ -3,7 +3,7 @@ export type EquityPoint = { tradeId: string; closedAt: string; pnl: string; equi
 export type EquityCurve = { startingBalance: string; endingBalance: string; netPnl: string; maxDrawdown: string; maxDrawdownPercent: string | null; points: EquityPoint[] };
 type Decimal = { coefficient: bigint; scale: number };
 function parse(value: string, signed: boolean): Decimal {
- if(typeof value!=="string"||value.length===0||value.length>64||!(signed?/^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$/:/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/).test(value)) throw new Error("Equity values must be plain decimal strings.");
+ if(typeof value!=="string"||value.length===0||value.length>64||!(signed?/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/:/^(?:0|[1-9]\d*)(?:\.\d+)?$/).test(value)) throw new Error("Equity values must be plain decimal strings.");
  const negative=value.startsWith("-"), unsigned=negative?value.slice(1):value, [whole="0",fraction=""]=unsigned.split(".");
  return {coefficient:BigInt(whole+fraction)*(negative?-1n:1n),scale:fraction.length};
 }
@@ -28,7 +28,7 @@ export function calculateEquityCurve(rows:ClosedTradePnl[],startingBalance:strin
   if(!row.tradeId.trim()||ids.has(row.tradeId))throw new Error("Trade IDs must be non-empty and unique.");
   ids.add(row.tradeId);
   const time=Date.parse(row.closedAt);
-  if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(row.closedAt)||!Number.isFinite(time))throw new Error("Every trade needs a valid ISO actual close timestamp.");
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(row.closedAt)||!Number.isFinite(time))throw new Error("Every trade needs a valid ISO actual close timestamp.");
   return{...row,time,pnl:parse(row.pnl,true)};
  }).sort((a,b)=>a.time-b.time||a.tradeId.localeCompare(b.tradeId));
  let peak=equity,maxDrawdown:Decimal={coefficient:0n,scale:0},maxDrawdownPercent:string|null=null;
