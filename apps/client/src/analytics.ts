@@ -21,9 +21,13 @@ export type OutcomeBreakdown = {
 };
 
 function decimalParts(value: string): { whole: string; fraction: string } {
-  if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error("Invalid positive decimal value.");
+  if (!/^\\d+(?:\\.\\d+)?$/.test(value)) throw new Error("Invalid positive decimal value.");
   const [whole = "0", fraction = ""] = value.split(".");
-  return { whole: whole.replace(/^0+(?=\d)/, ""), fraction };
+  const normalizedWhole = whole.replace(/^0+(?=\\d)/, "");
+  if (BigInt(normalizedWhole + fraction) === 0n) {
+    throw new Error("Decimal value must be greater than zero.");
+  }
+  return { whole: normalizedWhole, fraction };
 }
 
 /** Compare positive base-10 decimal strings exactly, without Number rounding. */

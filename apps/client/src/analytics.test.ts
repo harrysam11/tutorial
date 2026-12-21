@@ -12,6 +12,18 @@ describe("exact decimal comparison", () => {
     expect(comparePositiveDecimals("0002.50", "2.5")).toBe(0);
     expect(comparePositiveDecimals("0.009", "0.01")).toBe(-1);
   });
+
+  it("rejects zero values, including zero with leading or fractional zeroes", () => {
+    expect(() => comparePositiveDecimals("0", "1")).toThrow("greater than zero");
+    expect(() => comparePositiveDecimals("000.000", "1")).toThrow("greater than zero");
+    expect(() => comparePositiveDecimals("1", "0.000")).toThrow("greater than zero");
+  });
+
+  it("rejects malformed, signed, and exponent-form values", () => {
+    for (const value of ["", " ", "-1", "+1", "1e2", ".5", "1.", "NaN"]) {
+      expect(() => comparePositiveDecimals(value, "1")).toThrow();
+    }
+  });
 });
 
 describe("calculateJournalStats", () => {
@@ -35,6 +47,17 @@ describe("calculateJournalStats", () => {
     ]);
     expect(stats).toEqual({
       totalEntries: 2, openEntries: 1, closedEntries: 1, unclassifiedEntries: 1,
+      wins: 0, losses: 0, breakeven: 0, winRate: null
+    });
+  });
+
+  it("does not classify zero-price closed rows as wins or losses", () => {
+    const stats = calculateJournalStats([
+      trade("1", "Long", "0", "10"),
+      trade("2", "Short", "10", "0.000")
+    ]);
+    expect(stats).toEqual({
+      totalEntries: 2, openEntries: 0, closedEntries: 2, unclassifiedEntries: 2,
       wins: 0, losses: 0, breakeven: 0, winRate: null
     });
   });
