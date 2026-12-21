@@ -12,6 +12,25 @@ function format(coefficient: bigint, scale: number): string {
   const fraction = digits.slice(-scale).replace(/0+$/, "");
   return (negative ? "-" : "") + digits.slice(0, -scale) + (fraction ? "." + fraction : "");
 }
+function parseR(value: string): bigint {
+  if (typeof value !== "string" || value.length > 64 ||
+      !/^-?(?:0|[1-9]\d*)(?:\.\d{1,4})?$/.test(value)) {
+    throw new Error("R-multiples must be signed plain decimals with at most four decimal places.");
+  }
+  const negative = value.startsWith("-");
+  const unsigned = negative ? value.slice(1) : value;
+  const [whole, fraction = ""] = unsigned.split(".");
+  const amount = BigInt(whole + fraction.padEnd(4, "0"));
+  return negative ? -amount : amount;
+}
+function ratio(numerator: bigint, denominator: bigint, places: number): string {
+  if (denominator <= 0n) throw new Error("Ratio denominator must be positive.");
+  const scale = 10n ** BigInt(places);
+  const negative = numerator < 0n;
+  const abs = negative ? -numerator : numerator;
+  const rounded = (abs * scale + denominator / 2n) / denominator;
+  return format(negative ? -rounded : rounded, places);
+}
 export function calculateRMultiple(grossPnl: string, initialRisk: string): string {
   if (typeof grossPnl !== "string" || !/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(grossPnl)) throw new Error("Gross P&L must be a signed plain decimal string.");
   const pnl = parse(grossPnl.startsWith("-") ? grossPnl.slice(1) : grossPnl, "Gross P&L");
@@ -26,14 +45,39 @@ export function calculateRMultiple(grossPnl: string, initialRisk: string): strin
 }
 export function averageRMultiple(values: string[]): string | null {
   if (!values.length) return null;
-  let total = 0n;
-  for (const value of values) {
-    if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) throw new Error("R-multiples must be signed plain decimals.");
-    const negative = value.startsWith("-"), [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".");
-    if (fraction.length > 4) throw new Error("R-multiples support at most four decimal places.");
-    total += BigInt(whole + fraction) * (negative ? -1n : 1n) * 10n ** BigInt(4 - fraction.length);
-  }
-  const divisor = BigInt(values.length), abs = total < 0n ? -total : total;
-  const rounded = (abs + divisor / 2n) / divisor;
-  return format(total < 0n ? -rounded : rounded, 4);
+  const total = values.reduce((sum, value) => sum + parseR(value), 0n);
+  return ratio(total, BigInt(values.length) * 10_000n, 4);
+}
+export type RPerformance = {
+  trades: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRatePercent: string | null;
+  expectancyR: string | null;
+  averageWinR: string | null;
+  averageLossR: string | null;
+  profitFactor: string | null;
+  profitFactorUnbounded: boolean;
+};
+/** Summarizes only supplied, already-verified R-multiples. No missing risk is treated as zero. */
+export function calculateRPerformance(values: string[]): RPerformance {
+  const parsed = values.map(parseR);
+  const wins = parsed.filter(value => value > 0n);
+  const losses = parsed.filter(value => value < 0n);
+  const breakeven = parsed.length - wins.length - losses.length;
+  const positiveTotal = wins.reduce((sum, value) => sum + value, 0n);
+  const negativeTotal = losses.reduce((sum, value) => sum - value, 0n);
+  return {
+    trades: parsed.length,
+    wins: wins.length,
+    losses: losses.length,
+    breakeven,
+    winRatePercent: parsed.length ? ratio(BigInt(wins.length) * 100n, BigInt(parsed.length), 2) : null,
+    expectancyR: parsed.length ? ratio(parsed.reduce((sum, value) => sum + value, 0n), BigInt(parsed.length) * 10_000n, 4) : null,
+    averageWinR: wins.length ? ratio(positiveTotal, BigInt(wins.length) * 10_000n, 4) : null,
+    averageLossR: losses.length ? ratio(-negativeTotal, BigInt(losses.length) * 10_000n, 4) : null,
+    profitFactor: negativeTotal > 0n ? ratio(positiveTotal, negativeTotal, 2) : null,
+    profitFactorUnbounded: positiveTotal > 0n && negativeTotal === 0n
+  };
 }
