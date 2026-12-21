@@ -45,7 +45,7 @@ function format(a: Decimal): string {
   const fraction = digits.slice(-a.scale).replace(/0+$/, "");
   return (negative ? "-" : "") + digits.slice(0, -a.scale) + (fraction ? "." + fraction : "");
 }
-function average(total: Decimal, count: number, places = 8): string {
+function average(total: Decimal, count: number, places = Math.max(8, total.scale + 4)): string {
   if (!count) return "0";
   const negative = total.coefficient < 0n;
   const scaled = (negative ? -total.coefficient : total.coefficient) * 10n ** BigInt(places);
