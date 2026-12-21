@@ -1,5 +1,5 @@
 import type { JournalTrade, Side } from "./storage.types";
-export type ImportField = "symbol" | "side" | "entry" | "exit" | "quantity" | "createdAt";
+export type ImportField = "symbol" | "side" | "entry" | "exit" | "quantity" | "createdAt" | "closedAt" | "initialRiskAmount" | "initialRiskCurrency";
 export type ImportMapping = Partial<Record<ImportField, number>>;
 export type ImportDelimiter = "," | "\t" | ";";
 export type ImportAnalysis = { headers:string[]; rows:string[][]; suggested:ImportMapping; ambiguous:ImportField[]; delimiter:ImportDelimiter };
@@ -11,7 +11,10 @@ const ALIASES:Record<ImportField,string[]>={
  entry:["entry","entry price","open price","price open","average entry price","open"],
  exit:["exit","exit price","close price","price close","average exit price","close"],
  quantity:["quantity","qty","volume","lots","size","contracts","units"],
- createdAt:["createdat","created at","date","time","open time","opened at","timestamp","datetime"]
+ createdAt:["createdat","created at","date","time","open time","opened at","timestamp","datetime"],
+ closedAt:["closedat","closed at","close time","closed time","exit time","closed timestamp"],
+ initialRiskAmount:["initial risk","initial risk amount","risk amount","risk"],
+ initialRiskCurrency:["initial risk currency","risk currency"]
 };
 function detectDelimiter(input:string):ImportDelimiter{
  const candidates:[ImportDelimiter,number][]=[["\t",0],[",",0],[";",0]];let quoted=false;
@@ -53,11 +56,14 @@ export function mapImportedTrades(analysis:ImportAnalysis,mapping:ImportMapping,
   const symbol=get("symbol").toUpperCase(),rawSide=get("side").toLowerCase();
   const side:Side|null=["long","buy","b"].includes(rawSide)?"Long":["short","sell","s"].includes(rawSide)?"Short":null;
   const entry=get("entry"),exit=get("exit"),quantity=get("quantity"),rawDate=get("createdAt"),createdAt=rawDate||now();
+  const rawClosedAt=get("closedAt"),initialRiskAmount=get("initialRiskAmount"),initialRiskCurrency=get("initialRiskCurrency").toUpperCase();
   if(!/^[A-Z0-9._:/ -]{1,32}$/.test(symbol)||!side||!DECIMAL.test(entry)||!DECIMAL.test(quantity)||(exit!==""&&!DECIMAL.test(exit)))throw new Error(`Row ${index+2} has an invalid symbol, side, price or quantity. Nothing was imported.`);
   if(rawDate&&(!/^\d{4}-\d{2}-\d{2}(?:[Tt ][0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][0-2]\d:[0-5]\d)?)?$/.test(rawDate)||!Number.isFinite(Date.parse(rawDate))))throw new Error(`Row ${index+2} has an unrecognized or ambiguous date. Use YYYY-MM-DD or ISO 8601 date/time, or ignore that column.`);
+  if(rawClosedAt&&(!exit||!/^\d{4}-\d{2}-\d{2}(?:[Tt ][0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][0-2]\d:[0-5]\d)?)?$/.test(rawClosedAt)||!Number.isFinite(Date.parse(rawClosedAt))))throw new Error(`Row ${index+2} has a close timestamp without a valid closed trade or ISO date/time.`);
+  if((initialRiskAmount!=="")!==(initialRiskCurrency!=="")||(initialRiskAmount!==""&&!DECIMAL.test(initialRiskAmount))||(initialRiskCurrency!==""&&!/^[A-Z]{3}$/.test(initialRiskCurrency)))throw new Error(`Row ${index+2} has incomplete or invalid initial risk amount/currency.`);
   const importMetadata={sourceFormat:sourceFormat(analysis.delimiter),headers:[...analysis.headers],rawRow:[...cells],mapping:{...mappingSnapshot}};
   if(importMetadata.headers.reduce((n,v)=>n+v.length,0)+importMetadata.rawRow.reduce((n,v)=>n+v.length,0)>20_000)throw new Error(`Row ${index+2} is too large to retain as import source metadata.`);
-  return{id:"trade-"+idFactory(),symbol,side,entry,exit,quantity,createdAt,syncState:"pending" as const,importMetadata};
+  return{id:"trade-"+idFactory(),symbol,side,entry,exit,quantity,createdAt,...(rawClosedAt?{closedAt:rawClosedAt}:{}),...(initialRiskAmount?{initialRiskAmount,initialRiskCurrency}:{}),syncState:"pending" as const,importMetadata};
  });
  if(mapping.createdAt===undefined)warnings.push("No date column mapped: import time will be used for each trade.");
  const used=new Set(Object.values(mapping)),ignored=analysis.headers.filter((_,i)=>!used.has(i));if(ignored.length)warnings.push(`Ignored columns: ${ignored.join(", ")}.`);

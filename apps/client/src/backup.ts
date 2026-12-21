@@ -86,7 +86,7 @@ function validateTrades(value: unknown): JournalTrade[] {
           headers.some(v => typeof v !== "string" || v.length > 256) ||
           rawRow.some(v => typeof v !== "string" || v.length > 4096) ||
           !meta.mapping || typeof meta.mapping !== "object" || Array.isArray(meta.mapping) ||
-          Object.keys(mapping).some(key => !["symbol","side","entry","exit","quantity","createdAt"].includes(key)) ||
+          Object.keys(mapping).some(key => !["symbol","side","entry","exit","quantity","createdAt","closedAt","initialRiskAmount","initialRiskCurrency"].includes(key)) ||
           Object.values(mapping).some(v => v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= headers.length)) ||
           (headers as string[]).reduce((n,v)=>n+v.length,0)+(rawRow as string[]).reduce((n,v)=>n+v.length,0)>20_000) {
         throw new Error("Invalid preserved import source data in trade row " + (index + 1) + ".");

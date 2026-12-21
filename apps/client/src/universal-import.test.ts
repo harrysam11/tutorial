@@ -55,6 +55,18 @@ describe("CSV, TSV and semicolon import",()=>{
   const result=mapImportedTrades(a,a.suggested,ids(),()=>"2026-12-21T00:00:00Z");
   expect(result.trades[0]?.importMetadata).toMatchObject({sourceFormat:"tsv",headers:a.headers,rawRow:a.rows[0],mapping:{symbol:0,side:1,entry:2,exit:3,quantity:4,createdAt:null}});
  });
+ it("preserves verified close timestamps and explicit initial risk fields",()=>{
+  const a=analyzeTradeImport("Symbol,Side,Entry,Exit,Qty,Open Time,Close Time,Risk Amount,Risk Currency\nXAUUSD,long,2000,2010,1,2026-12-01T10:00:00Z,2026-12-01T11:00:00Z,25,USD");
+  expect(a.suggested).toMatchObject({createdAt:5,closedAt:6,initialRiskAmount:7,initialRiskCurrency:8});
+  const result=mapImportedTrades(a,a.suggested,ids());
+  expect(result.trades[0]).toMatchObject({closedAt:"2026-12-01T11:00:00Z",initialRiskAmount:"25",initialRiskCurrency:"USD"});
+ });
+ it("rejects incomplete risk pairs and close timestamps on open trades",()=>{
+  const a=analyzeTradeImport("Symbol,Side,Entry,Exit,Qty,Close Time,Risk Amount,Risk Currency\nXAUUSD,long,2000,,1,2026-12-01T11:00:00Z,25,USD");
+  expect(()=>mapImportedTrades(a,a.suggested,ids())).toThrow(/close timestamp/);
+  const b=analyzeTradeImport("Symbol,Side,Entry,Exit,Qty,Risk Amount\nXAUUSD,long,2000,2010,1,25");
+  expect(()=>mapImportedTrades(b,b.suggested,ids())).toThrow(/risk amount\/currency/);
+ });
  it("detects semicolon-delimited CSV without splitting quoted separators",()=>{
   const a=analyzeTradeImport('Symbol;Side;Entry;Qty;Comment\nEURUSD;sell;1.2;2;"fees; rollover"');
   expect(a.delimiter).toBe(";");

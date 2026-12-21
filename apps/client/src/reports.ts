@@ -5,8 +5,8 @@ function csvCell(value:string|undefined):string{
  return /[",\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
 }
 export function buildTradesCsv(trades:JournalTrade[]):string{
- const headers=["id","symbol","side","entry","exit","quantity","createdAt","setup","confluences","emotion","notes","lesson"];
- const rows=trades.map(t=>[t.id,t.symbol,t.side,t.entry,t.exit,t.quantity,t.createdAt,t.setup??"",t.confluences?.join(" | ")??"",t.emotion??"",t.notes??"",t.lesson??""]);
+ const headers=["id","symbol","side","entry","exit","quantity","createdAt","closedAt","initialRiskAmount","initialRiskCurrency","setup","confluences","emotion","notes","lesson"];
+ const rows=trades.map(t=>[t.id,t.symbol,t.side,t.entry,t.exit,t.quantity,t.createdAt,t.closedAt??"",t.initialRiskAmount??"",t.initialRiskCurrency??"",t.setup??"",t.confluences?.join(" | ")??"",t.emotion??"",t.notes??"",t.lesson??""]);
  const csv=[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
  if(csv.length>2*1024*1024)throw new Error("CSV export exceeds the 2 MB text limit. Export a smaller set of trades.");
  return csv;

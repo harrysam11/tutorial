@@ -31,6 +31,8 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
   try{return [{tradeId:row.trade.id,r:calculateRMultiple(row.pnl!,row.trade.initialRiskAmount)}];}catch{return [];}
  }),[valid,activeCurrency]);
  const averageR=useMemo(()=>averageRMultiple(rRows.map(row=>row.r)),[rRows]);
+ const rByTrade=useMemo(()=>new Map(rRows.map(row=>[row.tradeId,row.r])),[rRows]);
+ const rExcluded=valid.length-rRows.length;
  const rPerformance=useMemo(()=>calculateRPerformance(rRows.map(row=>row.r)),[rRows]);
  const fees=useMemo(()=>{try{return summarizeExecutionFees(executions);}catch{return[];}},[executions]);
  const equity=useMemo(()=>{
@@ -64,6 +66,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
     ["Average loss",performance.averageLoss??"—"],
     ["Average R",averageR===null?"—":averageR+"R"],
     ["Trades with verified risk",String(rRows.length)],
+    ["Trades excluded from R",String(rExcluded)],
     ["R win rate",rPerformance.winRatePercent===null?"—":rPerformance.winRatePercent+"%"],
     ["Expectancy (R)",rPerformance.expectancyR===null?"—":rPerformance.expectancyR+"R"],
     ["R profit factor",rPerformance.profitFactor??(rPerformance.profitFactorUnbounded?"∞":"—")],
@@ -73,7 +76,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
     <Text style={{color:"#8fa0b5",fontSize:10}}>{label}</Text><Text style={{color:"#f4f7fb",fontWeight:"800",fontSize:14,marginTop:4}}>{value}</Text>
    </View>)}
   </View>
-  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:9}}>Metrics use only closed trades with a matching confirmed specification in the selected account currency. Expectancy is average gross P&L per included trade; profit factor is gross wins divided by absolute gross losses. Costs are not deducted. R-multiple is gross P&L divided by manually recorded initial monetary risk in the same currency; trades without matching risk amount and currency are excluded from R statistics. R expectancy, win rate and profit factor use only that verified-risk subset; they are not Sharpe/Sortino ratios and exclude costs. R expectancy, win rate and profit factor use only that verified-risk subset; they are not Sharpe/Sortino ratios and exclude costs.</Text>
+  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:9}}>Metrics use only closed trades with a matching confirmed specification in the selected account currency. Expectancy is average gross P&L per included trade; profit factor is gross wins divided by absolute gross losses. Costs are not deducted. R-multiple is gross P&L divided by manually recorded initial monetary risk in the same currency; trades without matching risk amount and currency are excluded from R statistics. R expectancy, win rate and profit factor use only that verified-risk subset; they are not Sharpe/Sortino ratios and exclude costs.</Text>
   <View style={{height:1,backgroundColor:"#26384e",marginVertical:15}}/>
   <Text style={{color:"#f4f7fb",fontWeight:"800"}}>Realized equity curve & drawdown</Text>
   <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Enter your actual starting account balance. Only trades with confirmed gross P&L and a recorded ISO close timestamp are included. Trades with unknown close time are excluded; no timestamps are inferred. Values are in {activeCurrency} and exclude fees, swaps and funding.</Text>
@@ -95,7 +98,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
   {calculations.slice(0,30).map(row=><View key={row.trade.id} style={{paddingVertical:10,borderBottomWidth:1,borderBottomColor:"#26384e"}}>
    <Text style={{color:"#f2f6fb",fontWeight:"700"}}>{row.trade.symbol} · {row.trade.side}</Text>
    <Text style={{color:row.pnl===null?"#e5c98d":"#c5d2e3",fontSize:11,marginTop:3}}>{row.pnl===null?(row.error??"P&L unavailable"):activeCurrency+" "+row.pnl}</Text>
-   {row.pnl!==null&&row.trade.initialRiskAmount&&row.trade.initialRiskCurrency?.trim().toUpperCase()===activeCurrency.trim().toUpperCase()?<Text style={{color:"#9fc9e9",fontSize:10,marginTop:3}}>R-multiple · {calculateRMultiple(row.pnl,row.trade.initialRiskAmount)}R</Text>:null}
+   {rByTrade.has(row.trade.id)?<Text style={{color:"#9fc9e9",fontSize:10,marginTop:3}}>R-multiple · {rByTrade.get(row.trade.id)}R</Text>:null}
   </View>)}
   {calculations.length>30?<Text style={{color:"#91a3b9",fontSize:10,marginTop:6}}>Showing first 30 closed trades.</Text>:null}
   <Text style={{color:"#91a3b9",fontSize:10,marginTop:10}}>Execution fees (not deducted from gross P&L): {fees.length?fees.map(f=>f.currency+" "+f.totalFee).join(" · "):"No valid fee totals recorded."}</Text>

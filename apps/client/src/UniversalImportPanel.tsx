@@ -7,7 +7,7 @@ import {analyzeTradeImport,diagnoseImportedRows,removeDuplicateImportedTrades,ty
 
 const KEY="samfxbook.import-templates.v1";
 type Template={name:string;headers:string[];mapping:ImportMapping};
-const FIELDS:ImportField[]=["symbol","side","entry","exit","quantity","createdAt"];
+const FIELDS:ImportField[]=["symbol","side","entry","exit","quantity","createdAt","closedAt","initialRiskAmount","initialRiskCurrency"];
 export default function UniversalImportPanel({onImported}:{onImported:()=>Promise<void>}){
  const [source,setSource]=useState("");const [analysis,setAnalysis]=useState<ImportAnalysis|null>(null);
  const [mapping,setMapping]=useState<ImportMapping>({});const [preview,setPreview]=useState<{trades:import("./storage.types").JournalTrade[];warnings:string[];errors:{rowNumber:number;error:string}[];duplicates:number}|null>(null);
