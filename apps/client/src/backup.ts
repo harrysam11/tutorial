@@ -71,18 +71,20 @@ function validateTrades(value: unknown): JournalTrade[] {
     let importMetadata: JournalTrade["importMetadata"];
     if (row.importMetadata !== undefined) {
       const meta = row.importMetadata as Record<string, unknown>;
+      const headers = Array.isArray(meta?.headers) ? meta.headers : [];
+      const rawRow = Array.isArray(meta?.rawRow) ? meta.rawRow : [];
+      const mapping = meta?.mapping && typeof meta.mapping === "object" && !Array.isArray(meta.mapping) ? meta.mapping as Record<string, unknown> : {};
       if (!meta || typeof meta !== "object" || !["csv","tsv","semicolon-csv"].includes(String(meta.sourceFormat)) ||
-          !Array.isArray(meta.headers) || meta.headers.length < 1 || meta.headers.length > 100 ||
-          !Array.isArray(meta.rawRow) || meta.rawRow.length !== meta.headers.length ||
-          meta.headers.some(v => typeof v !== "string" || v.length > 256) ||
-          meta.rawRow.some(v => typeof v !== "string" || v.length > 4096) ||
+          headers.length < 1 || headers.length > 100 || rawRow.length !== headers.length ||
+          headers.some(v => typeof v !== "string" || v.length > 256) ||
+          rawRow.some(v => typeof v !== "string" || v.length > 4096) ||
           !meta.mapping || typeof meta.mapping !== "object" || Array.isArray(meta.mapping) ||
-          Object.keys(meta.mapping as object).some(key => !["symbol","side","entry","exit","quantity","createdAt"].includes(key)) ||
-          Object.values(meta.mapping as Record<string, unknown>).some(v => v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= meta.headers.length)) ||
-          (meta.headers as string[]).reduce((n,v)=>n+v.length,0)+(meta.rawRow as string[]).reduce((n,v)=>n+v.length,0)>20_000) {
+          Object.keys(mapping).some(key => !["symbol","side","entry","exit","quantity","createdAt"].includes(key)) ||
+          Object.values(mapping).some(v => v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= headers.length)) ||
+          (headers as string[]).reduce((n,v)=>n+v.length,0)+(rawRow as string[]).reduce((n,v)=>n+v.length,0)>20_000) {
         throw new Error("Invalid preserved import source data in trade row " + (index + 1) + ".");
       }
-      importMetadata = { sourceFormat: meta.sourceFormat as "csv"|"tsv"|"semicolon-csv", headers: meta.headers as string[], rawRow: meta.rawRow as string[], mapping: meta.mapping as Record<string,number|null> };
+      importMetadata = { sourceFormat: meta.sourceFormat as "csv"|"tsv"|"semicolon-csv", headers: headers as string[], rawRow: rawRow as string[], mapping: mapping as Record<string,number|null> };
     }
     seenIds.add(row.id);
     return {
