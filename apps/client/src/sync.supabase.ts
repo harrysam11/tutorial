@@ -1,5 +1,6 @@
 import type { SyncTransport, SyncTransportResult } from "./sync.engine";
-import type { JournalTrade, LegacyTradeMapping, PendingChange, TradeExecution, RemoteExecution } from "./storage.types";
+import type { JournalTrade, LegacyTradeMapping, PendingChange, TradeExecution, RemoteExecution, TradeReviewMetadata } from "./storage.types";
+import { reviewMetadataForSync } from "./trade-review-sync";
 import { getLegacyTradeMappings, saveLegacyTradeMapping } from "./storage";
 import { getSupabase } from "./supabase";
 
@@ -88,7 +89,8 @@ export function createSupabaseTransport(workspaceId: string): SyncTransport {
             closed_at: null,
             entry_price: trade.entry,
             exit_price: trade.exit.trim() || null,
-            quantity: trade.quantity
+            quantity: trade.quantity,
+            review_metadata: reviewMetadataForSync(trade)
           };
         }
 
@@ -133,7 +135,7 @@ export async function pullSupabaseTrades(workspaceId: string) {
   if (!UUID.test(workspaceId)) throw new Error("Select a valid workspace before pulling.");
   const { data, error } = await getSupabase()
     .from("journal_trades")
-    .select("id,workspace_id,account_id,instrument_id,side,status,opened_at,closed_at,entry_price,exit_price,quantity,version,deleted_at,instruments(symbol)")
+    .select("id,workspace_id,account_id,instrument_id,side,status,opened_at,closed_at,entry_price,exit_price,quantity,version,deleted_at,review_metadata,instruments(symbol)")
     .eq("workspace_id", workspaceId);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as Array<Record<string, unknown> & { instruments?: { symbol?: string } | null }>;
@@ -151,7 +153,8 @@ export async function pullSupabaseTrades(workspaceId: string) {
     exit_price: row.exit_price === null ? null : row.exit_price as string | number,
     quantity: row.quantity as string | number | null,
     version: Number(row.version),
-    deleted_at: row.deleted_at === null ? null : String(row.deleted_at)
+    deleted_at: row.deleted_at === null ? null : String(row.deleted_at),
+    review_metadata: row.review_metadata as TradeReviewMetadata | null
   }));
   const { mergeRemoteTrades } = await import("./storage");
   return mergeRemoteTrades(remote);
@@ -160,7 +163,7 @@ export async function pullSupabaseTrades(workspaceId: string) {
 export async function fetchSupabaseTrade(workspaceId: string, tradeId: string) {
   if (!UUID.test(workspaceId) || !UUID.test(tradeId)) throw new Error("Invalid workspace or trade ID.");
   const { data, error } = await getSupabase().from("journal_trades")
-    .select("id,workspace_id,account_id,instrument_id,side,status,opened_at,closed_at,entry_price,exit_price,quantity,version,deleted_at,instruments(symbol)")
+    .select("id,workspace_id,account_id,instrument_id,side,status,opened_at,closed_at,entry_price,exit_price,quantity,version,deleted_at,review_metadata,instruments(symbol)")
     .eq("workspace_id", workspaceId).eq("id", tradeId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
@@ -172,7 +175,8 @@ export async function fetchSupabaseTrade(workspaceId: string, tradeId: string) {
     opened_at:String(row.opened_at),closed_at:row.closed_at===null?null:String(row.closed_at),
     entry_price:row.entry_price as string|number|null,exit_price:row.exit_price===null?null:row.exit_price as string|number,
     quantity:row.quantity as string|number|null,version:Number(row.version),
-    deleted_at:row.deleted_at===null?null:String(row.deleted_at)
+    deleted_at:row.deleted_at===null?null:String(row.deleted_at),
+    review_metadata:row.review_metadata as TradeReviewMetadata|null
   };
 }
 

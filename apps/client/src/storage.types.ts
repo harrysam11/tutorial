@@ -39,12 +39,15 @@ export type LegacyTradeMapping = {
   serverVersion?: number;
 };
 
+export type TradeReviewMetadata = { setup?: string | null; confluences?: string[]; emotion?: string | null; notes?: string | null; lesson?: string | null };
+
 export type RemoteJournalTrade = {
   id: string; symbol: string; workspace_id: string; account_id: string; instrument_id: string;
   side: "long" | "short"; status: "open" | "closed" | "cancelled";
   opened_at: string; closed_at: string | null; entry_price: string | number | null;
   exit_price: string | number | null; quantity: string | number | null; version: number;
   deleted_at: string | null;
+  review_metadata?: TradeReviewMetadata | null;
 };
 
 export type RemoteExecution = {

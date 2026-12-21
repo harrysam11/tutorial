@@ -93,6 +93,7 @@ export const saveLegacyTradeMapping: JournalStorage["saveLegacyTradeMapping"] = 
 };
 
 export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remoteTrades => {
+ for (const remote of remoteTrades) reviewFieldsFromRemote(remote.review_metadata);
  const db=await database(),tx=db.transaction(["trades","outbox","legacyTradeMappings"],"readwrite");
  const trades=tx.objectStore("trades"),outbox=tx.objectStore("outbox"),mappings=tx.objectStore("legacyTradeMappings");
  let applied=0;const conflicts:string[]=[];
