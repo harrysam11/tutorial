@@ -16,9 +16,7 @@ The app intentionally exposes sign-in only; it does not offer public sign-up. Pr
 
 ## Workspace onboarding
 
-After sign-in, the client queries the signed-in user's visible workspace memberships and restores the first workspace. If none is visible, the user can call `public.create_personal_workspace(workspace_name)`; the database function uses SECURITY INVOKER and authenticated user identity to create a workspace and owner membership row.
-
-The current UI does not yet provide a selector for users who belong to multiple workspaces.
+After sign-in, the client queries the signed-in user's visible workspace memberships and restores the previously selected workspace for that user on the device. Users can select among visible workspace memberships or create another personal workspace through `public.create_personal_workspace(workspace_name)`. The database function uses SECURITY INVOKER and authenticated user identity to create a workspace and owner membership row.
 
 ## Account and instrument setup
 
@@ -32,6 +30,6 @@ The client does not infer contract multipliers, lot sizes, pip/tick values or FX
 
 - Cloud push and pull are implemented, but no real authenticated user or two-workspace integration test has been run as part of this change.
 - Conflict counts are shown; a full record comparison and user-controlled resolution UI is still required.
-- The simplified local model does not yet cover fees, partial fills, full execution history, notes/strategies, or close timestamps.
+- The simplified legacy trade model does not yet cover all fees, partial fills, full execution history, notes/strategies, or close timestamps.
 - Password reset, MFA, invite UX, role management and account deletion are not implemented.
 - Local journal remains available while signed out/offline. Supabase session persistence does not make trade data sync automatically; the user must explicitly map records and initiate sync.
