@@ -21,9 +21,9 @@ export type OutcomeBreakdown = {
 };
 
 function decimalParts(value: string): { whole: string; fraction: string } {
-  if (!/^\\d+(?:\\.\\d+)?$/.test(value)) throw new Error("Invalid positive decimal value.");
+  if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error("Invalid positive decimal value.");
   const [whole = "0", fraction = ""] = value.split(".");
-  const normalizedWhole = whole.replace(/^0+(?=\\d)/, "");
+  const normalizedWhole = whole.replace(/^0+(?=\d)/, "");
   if (BigInt(normalizedWhole + fraction) === 0n) {
     throw new Error("Decimal value must be greater than zero.");
   }
