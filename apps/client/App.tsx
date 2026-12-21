@@ -15,6 +15,7 @@ import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
 import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
 import { loadInstrumentSpecs, assertInstrumentSpecMerge, mergeInstrumentSpecs } from "./src/instrument-specs";
 import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
+import ReportExportPanel from "./src/ReportExportPanel";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
 
@@ -297,6 +298,7 @@ export default function App() {
         </View>
         <RiskCenterPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
+        <ReportExportPanel trades={trades} />
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
         <View style={styles.panel}>
           <Field label="Instrument" value={symbol} onChangeText={setSymbol} placeholder="e.g. XAUUSD" />
