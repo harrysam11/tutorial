@@ -86,7 +86,7 @@ export function createSupabaseTransport(workspaceId: string): SyncTransport {
             side: trade.side === "Long" ? "long" : "short",
             status: trade.exit.trim() ? "closed" : "open",
             opened_at: trade.createdAt,
-            closed_at: null,
+            closed_at: trade.exit.trim() ? (trade.closedAt ?? null) : null,
             entry_price: trade.entry,
             exit_price: trade.exit.trim() || null,
             quantity: trade.quantity,

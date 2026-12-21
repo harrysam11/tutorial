@@ -112,7 +112,7 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
       id:remote.id,symbol:previous?.symbol??remote.symbol,
       side:remote.side==="long"?"Long":"Short",
       entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),
-      quantity:String(remote.quantity),createdAt:remote.opened_at,syncState:"synced",...(previous?.importMetadata?{importMetadata:previous.importMetadata}:{}),...reviewFieldsFromRemote(remote.review_metadata)
+      quantity:String(remote.quantity),createdAt:remote.opened_at,...(remote.closed_at?{closedAt:remote.closed_at}:{}),syncState:"synced",...(previous?.importMetadata?{importMetadata:previous.importMetadata}:{}),...reviewFieldsFromRemote(remote.review_metadata)
      };
      trades.put(local);
     };
@@ -160,7 +160,7 @@ export const resolveRemoteTrade: JournalStorage["resolveRemoteTrade"] = async re
    const previousReq=trades.get(remote.id);
    previousReq.onsuccess=()=>{
     const previous=previousReq.result as JournalTrade|undefined;
-    trades.put({id:remote.id,symbol:remote.symbol,side:remote.side==="long"?"Long":"Short",entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),quantity:String(remote.quantity),createdAt:remote.opened_at,syncState:"synced",...reviewFieldsFromRemote(remote.review_metadata)} satisfies JournalTrade);
+    trades.put({id:remote.id,symbol:remote.symbol,side:remote.side==="long"?"Long":"Short",entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),quantity:String(remote.quantity),createdAt:remote.opened_at,...(remote.closed_at?{closedAt:remote.closed_at}:{}),syncState:"synced",...reviewFieldsFromRemote(remote.review_metadata)} satisfies JournalTrade);
    };
   }
   mappings.put({tradeId:remote.id,workspaceId:remote.workspace_id,accountId:remote.account_id,instrumentId:remote.instrument_id,updatedAt:new Date().toISOString(),serverVersion:remote.version});

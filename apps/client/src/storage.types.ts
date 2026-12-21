@@ -10,6 +10,8 @@ export type JournalTrade = {
   exit: string;
   quantity: string;
   createdAt: string;
+  /** Actual close time; absent for legacy/imported closed trades with unknown timing. */
+  closedAt?: string;
   syncState: "pending" | "synced";
   /** Local-first review fields, retained in encrypted backups. */
   setup?: string;

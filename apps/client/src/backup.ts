@@ -45,7 +45,8 @@ function validateTrades(value: unknown): JournalTrade[] {
         (row.side !== "Long" && row.side !== "Short") ||
         !decimal(row.entry) || !decimal(row.quantity) ||
         (row.exit !== "" && !decimal(row.exit)) ||
-        typeof row.createdAt !== "string" || row.createdAt.length > 64 || !Number.isFinite(Date.parse(row.createdAt))) {
+        typeof row.createdAt !== "string" || row.createdAt.length > 64 || !Number.isFinite(Date.parse(row.createdAt)) ||
+        (row.closedAt !== undefined && (typeof row.closedAt !== "string" || row.closedAt.length > 64 || !Number.isFinite(Date.parse(row.closedAt))))) {
       throw new Error(`Invalid or duplicate trade data at row ${index + 1}; import was stopped.`);
     }
     const optionalText = (field: unknown, name: string, max: number): string | undefined => {
@@ -90,7 +91,7 @@ function validateTrades(value: unknown): JournalTrade[] {
     return {
       id: row.id, symbol: row.symbol, side: row.side as Side,
       entry: row.entry, exit: row.exit as string, quantity: row.quantity,
-      createdAt: row.createdAt, syncState: "pending",
+      createdAt: row.createdAt, ...(typeof row.closedAt === "string" ? { closedAt: row.closedAt } : {}), syncState: "pending",
       ...(setup !== undefined ? { setup } : {}),
       ...(confluences !== undefined ? { confluences } : {}),
       ...(emotion !== undefined ? { emotion } : {}),

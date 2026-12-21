@@ -119,6 +119,7 @@ export default function App() {
       id: editingId ?? "trade-" + randomUUID(),
       symbol: cleanSymbol, side, entry: entry.trim(), exit: exit.trim(),
       quantity: quantity.trim(), createdAt: existing?.createdAt ?? new Date().toISOString(),
+      ...(exit.trim() ? { closedAt: existing?.exit.trim() ? (existing.closedAt ?? undefined) : new Date().toISOString() } : {}),
       syncState: "pending", setup: reviewSetup.trim(),
       confluences: reviewConfluences.split(",").map(value => value.trim()).filter(Boolean).slice(0, 20),
       emotion: reviewEmotion, notes: reviewNotes.trim(), lesson: reviewLesson.trim()
