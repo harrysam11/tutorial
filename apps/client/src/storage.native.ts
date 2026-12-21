@@ -171,6 +171,8 @@ export const resolveRemoteTrade: JournalStorage["resolveRemoteTrade"] = async re
   if(reason) throw new Error("Remote trade cannot safely replace the local entry: "+reason);
   const db=await database();
   await db.withTransactionAsync(async()=>{
+    const previousRow=await db.getFirstAsync<{payload:string}>("SELECT payload FROM journal_trades WHERE id=?",remote.id);
+    const previousTrade=previousRow?JSON.parse(previousRow.payload) as JournalTrade:undefined;
     await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",remote.id);
     if(remote.deleted_at) await db.runAsync("DELETE FROM journal_trades WHERE id=?",remote.id);
     else {

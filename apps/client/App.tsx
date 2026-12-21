@@ -358,7 +358,7 @@ export default function App() {
           <Pressable accessibilityRole="button" disabled={!ready || saving} onPress={addOrUpdateTrade} style={[styles.primaryButton, (!ready || saving) && styles.disabledButton]}>
             <Text style={styles.primaryButtonText}>{!ready ? "Loading local journal…" : saving ? "Saving…" : editingId ? "Save changes" : "Save journal entry"}</Text>
           </Pressable>
-          {editingId ? <Pressable onPress={() => { setEditingId(null); setEntry(""); setExit(""); setQuantity(""); }} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Cancel editing</Text></Pressable> : null}
+          {editingId ? <Pressable onPress={() => { setEditingId(null); setEntry(""); setExit(""); setQuantity(""); setInitialRiskAmount(""); setInitialRiskCurrency("USD"); }} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Cancel editing</Text></Pressable> : null}
           {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         </View>
         <View style={styles.sectionHeading}>

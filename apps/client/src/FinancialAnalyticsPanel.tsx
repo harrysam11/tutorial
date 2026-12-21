@@ -26,7 +26,10 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
  }),[trades,specs,activeCurrency]);
  const valid=calculations.filter(row=>row.pnl!==null),total=valid.length?sumGrossPnl(valid.map(row=>row.pnl!)):null;
  const performance=useMemo(()=>calculateMonetaryPerformance(valid.map(row=>({tradeId:row.trade.id,pnl:row.pnl!}))),[valid]);
- const rRows=useMemo(()=>valid.flatMap(row=>row.trade.initialRiskAmount&&row.trade.initialRiskCurrency===activeCurrency.trim().toUpperCase()? [{tradeId:row.trade.id,r:calculateRMultiple(row.pnl!,row.trade.initialRiskAmount)}]:[]),[valid,activeCurrency]);
+ const rRows=useMemo(()=>valid.flatMap(row=>{
+  if(!row.trade.initialRiskAmount||row.trade.initialRiskCurrency?.trim().toUpperCase()!==activeCurrency.trim().toUpperCase())return [];
+  try{return [{tradeId:row.trade.id,r:calculateRMultiple(row.pnl!,row.trade.initialRiskAmount)}];}catch{return [];}
+ }),[valid,activeCurrency]);
  const averageR=useMemo(()=>averageRMultiple(rRows.map(row=>row.r)),[rRows]);
  const fees=useMemo(()=>{try{return summarizeExecutionFees(executions);}catch{return[];}},[executions]);
  const equity=useMemo(()=>{
@@ -86,7 +89,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
   {calculations.slice(0,30).map(row=><View key={row.trade.id} style={{paddingVertical:10,borderBottomWidth:1,borderBottomColor:"#26384e"}}>
    <Text style={{color:"#f2f6fb",fontWeight:"700"}}>{row.trade.symbol} · {row.trade.side}</Text>
    <Text style={{color:row.pnl===null?"#e5c98d":"#c5d2e3",fontSize:11,marginTop:3}}>{row.pnl===null?(row.error??"P&L unavailable"):activeCurrency+" "+row.pnl}</Text>
-   {row.pnl!==null&&row.trade.initialRiskAmount&&row.trade.initialRiskCurrency===activeCurrency.trim().toUpperCase()?<Text style={{color:"#9fc9e9",fontSize:10,marginTop:3}}>R-multiple · {calculateRMultiple(row.pnl,row.trade.initialRiskAmount)}R</Text>:null}
+   {row.pnl!==null&&row.trade.initialRiskAmount&&row.trade.initialRiskCurrency?.trim().toUpperCase()===activeCurrency.trim().toUpperCase()?<Text style={{color:"#9fc9e9",fontSize:10,marginTop:3}}>R-multiple · {calculateRMultiple(row.pnl,row.trade.initialRiskAmount)}R</Text>:null}
   </View>)}
   {calculations.length>30?<Text style={{color:"#91a3b9",fontSize:10,marginTop:6}}>Showing first 30 closed trades.</Text>:null}
   <Text style={{color:"#91a3b9",fontSize:10,marginTop:10}}>Execution fees (not deducted from gross P&L): {fees.length?fees.map(f=>f.currency+" "+f.totalFee).join(" · "):"No valid fee totals recorded."}</Text>
