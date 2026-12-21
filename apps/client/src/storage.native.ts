@@ -131,7 +131,7 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
           exit: remote.exit_price === null ? "" : String(remote.exit_price),
           quantity: String(remote.quantity),
           createdAt: remote.opened_at,
-          ...(remote.closed_at ? { closedAt: remote.closed_at } : {}),
+          ...((remote.closed_at ?? previousTrade?.closedAt) ? { closedAt: remote.closed_at ?? previousTrade?.closedAt } : {}),
           syncState: "synced",
           ...(previousTrade?.importMetadata ? { importMetadata: previousTrade.importMetadata } : {}),
           ...reviewFieldsFromRemote(remote.review_metadata)

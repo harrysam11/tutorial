@@ -361,6 +361,7 @@ export default function App() {
                 <View style={styles.tradeMain}>
                   <Text style={styles.tradeSymbol}>{trade.symbol}</Text>
                   <Text style={styles.tradeMeta}>{trade.side} · Qty {trade.quantity}</Text>
+                  {trade.closedAt ? <Text style={styles.tradeMeta}>Closed · {new Date(trade.closedAt).toLocaleString()}</Text> : trade.exit ? <Text style={styles.tradeMeta}>Close time not recorded</Text> : null}
                   {trade.setup ? <Text style={styles.reviewMeta}>SETUP · {trade.setup}</Text> : null}
                   {trade.confluences?.length ? <Text style={styles.tradeMeta}>{trade.confluences.join(" · ")}</Text> : null}
                   {trade.emotion && trade.emotion !== "neutral" ? <Text style={styles.tradeMeta}>State · {trade.emotion}</Text> : null}

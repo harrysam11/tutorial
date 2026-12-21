@@ -29,6 +29,12 @@ describe("encrypted local backups", () => {
     const restored = await openEncryptedBackup(backup, "correct horse battery staple");
     expect(restored).toEqual({ trades, executions, instrumentSpecs });
   });
+  it("preserves a known actual close timestamp", async () => {
+    const closedAt = "2026-12-20T14:35:00.000Z";
+    const backup = await createEncryptedBackup([{ ...trades[0]!, closedAt }], "correct horse battery staple");
+    const restored = await openEncryptedBackup(backup, "correct horse battery staple");
+    expect(restored.trades[0]?.closedAt).toBe(closedAt);
+  });
   it("round trips a backup without executions", async () => {
     const backup = await createEncryptedBackup(trades, "correct horse battery staple");
     const restored = await openEncryptedBackup(backup, "correct horse battery staple");

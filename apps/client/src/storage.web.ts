@@ -112,7 +112,7 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
       id:remote.id,symbol:previous?.symbol??remote.symbol,
       side:remote.side==="long"?"Long":"Short",
       entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),
-      quantity:String(remote.quantity),createdAt:remote.opened_at,...(remote.closed_at?{closedAt:remote.closed_at}:{}),syncState:"synced",...(previous?.importMetadata?{importMetadata:previous.importMetadata}:{}),...reviewFieldsFromRemote(remote.review_metadata)
+      quantity:String(remote.quantity),createdAt:remote.opened_at,...((remote.closed_at??previous?.closedAt)?{closedAt:remote.closed_at??previous?.closedAt}:{}),syncState:"synced",...(previous?.importMetadata?{importMetadata:previous.importMetadata}:{}),...reviewFieldsFromRemote(remote.review_metadata)
      };
      trades.put(local);
     };
