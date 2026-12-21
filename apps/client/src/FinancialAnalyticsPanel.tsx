@@ -5,6 +5,7 @@ import type {ConfirmedInstrumentSpec} from "./financial-analytics";
 import {calculateGrossTradePnl,sumGrossPnl} from "./financial-analytics";
 import {calculateMonetaryPerformance} from "./monetary-performance";
 import {calculateEquityCurve} from "./equity-curve";
+import {averageRMultiple,calculateRMultiple} from "./r-multiple";
 import {loadInstrumentSpecs,saveInstrumentSpec} from "./instrument-specs";
 import {summarizeExecutionFees} from "./execution-ledger";
 function Input({label,value,onChangeText,placeholder,keyboardType="default"}:{label:string;value:string;onChangeText:(v:string)=>void;placeholder:string;keyboardType?:"default"|"decimal-pad"}){
@@ -25,6 +26,8 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
  }),[trades,specs,activeCurrency]);
  const valid=calculations.filter(row=>row.pnl!==null),total=valid.length?sumGrossPnl(valid.map(row=>row.pnl!)):null;
  const performance=useMemo(()=>calculateMonetaryPerformance(valid.map(row=>({tradeId:row.trade.id,pnl:row.pnl!}))),[valid]);
+ const rRows=useMemo(()=>valid.flatMap(row=>row.trade.initialRiskAmount&&row.trade.initialRiskCurrency===activeCurrency.trim().toUpperCase()? [{tradeId:row.trade.id,r:calculateRMultiple(row.pnl!,row.trade.initialRiskAmount)}]:[]),[valid,activeCurrency]);
+ const averageR=useMemo(()=>averageRMultiple(rRows.map(row=>row.r)),[rRows]);
  const fees=useMemo(()=>{try{return summarizeExecutionFees(executions);}catch{return[];}},[executions]);
  const equity=useMemo(()=>{
   const rows=valid.filter(row=>row.trade.closedAt).map(row=>({tradeId:row.trade.id,closedAt:row.trade.closedAt!,pnl:row.pnl!}));
@@ -54,12 +57,14 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
     ["Profit factor",performance.profitFactor??(performance.profitFactorUnbounded?"∞":"—")],
     ["Expectancy / trade",performance.expectancyPerTrade??"—"],
     ["Average win",performance.averageWin??"—"],
-    ["Average loss",performance.averageLoss??"—"]
+    ["Average loss",performance.averageLoss??"—"],
+    ["Average R",averageR===null?"—":averageR+"R"],
+    ["Trades with verified risk",String(rRows.length)]
    ].map(([label,value])=><View key={label} style={{backgroundColor:"#0b1524",padding:10,borderRadius:8,minWidth:"30%",flexGrow:1}}>
     <Text style={{color:"#8fa0b5",fontSize:10}}>{label}</Text><Text style={{color:"#f4f7fb",fontWeight:"800",fontSize:14,marginTop:4}}>{value}</Text>
    </View>)}
   </View>
-  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:9}}>Metrics use only closed trades with a matching confirmed specification in the selected account currency. Expectancy is average gross P&L per included trade; profit factor is gross wins divided by absolute gross losses. Costs are not deducted. This is not a time-ordered equity curve or drawdown calculation.</Text>
+  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:9}}>Metrics use only closed trades with a matching confirmed specification in the selected account currency. Expectancy is average gross P&L per included trade; profit factor is gross wins divided by absolute gross losses. Costs are not deducted. R-multiple is gross P&L divided by manually recorded initial monetary risk in the same currency; trades without matching risk amount and currency are excluded from R statistics.</Text>
   <View style={{height:1,backgroundColor:"#26384e",marginVertical:15}}/>
   <Text style={{color:"#f4f7fb",fontWeight:"800"}}>Realized equity curve & drawdown</Text>
   <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Enter your actual starting account balance. Only trades with confirmed gross P&L and a recorded ISO close timestamp are included. Trades with unknown close time are excluded; no timestamps are inferred. Values are in {activeCurrency} and exclude fees, swaps and funding.</Text>
@@ -81,6 +86,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
   {calculations.slice(0,30).map(row=><View key={row.trade.id} style={{paddingVertical:10,borderBottomWidth:1,borderBottomColor:"#26384e"}}>
    <Text style={{color:"#f2f6fb",fontWeight:"700"}}>{row.trade.symbol} · {row.trade.side}</Text>
    <Text style={{color:row.pnl===null?"#e5c98d":"#c5d2e3",fontSize:11,marginTop:3}}>{row.pnl===null?(row.error??"P&L unavailable"):activeCurrency+" "+row.pnl}</Text>
+   {row.pnl!==null&&row.trade.initialRiskAmount&&row.trade.initialRiskCurrency===activeCurrency.trim().toUpperCase()?<Text style={{color:"#9fc9e9",fontSize:10,marginTop:3}}>R-multiple · {calculateRMultiple(row.pnl,row.trade.initialRiskAmount)}R</Text>:null}
   </View>)}
   {calculations.length>30?<Text style={{color:"#91a3b9",fontSize:10,marginTop:6}}>Showing first 30 closed trades.</Text>:null}
   <Text style={{color:"#91a3b9",fontSize:10,marginTop:10}}>Execution fees (not deducted from gross P&L): {fees.length?fees.map(f=>f.currency+" "+f.totalFee).join(" · "):"No valid fee totals recorded."}</Text>

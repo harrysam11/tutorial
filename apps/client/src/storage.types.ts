@@ -13,6 +13,9 @@ export type JournalTrade = {
   /** Actual close time; absent for legacy/imported closed trades with unknown timing. */
   closedAt?: string;
   syncState: "pending" | "synced";
+  /** Explicit initial monetary risk and currency; local-only and retained in encrypted backups. */
+  initialRiskAmount?: string;
+  initialRiskCurrency?: string;
   /** Local-first review fields, retained in encrypted backups. */
   setup?: string;
   confluences?: string[];

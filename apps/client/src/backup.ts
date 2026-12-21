@@ -54,6 +54,12 @@ function validateTrades(value: unknown): JournalTrade[] {
       if (typeof field !== "string" || field.length > max) throw new Error("Invalid " + name + " in trade row " + (index + 1) + ".");
       return field;
     };
+    const initialRiskAmount = optionalText(row.initialRiskAmount, "initial risk amount", MAX_DECIMAL_CHARS);
+    const initialRiskCurrency = optionalText(row.initialRiskCurrency, "initial risk currency", 3);
+    if ((initialRiskAmount === undefined) !== (initialRiskCurrency === undefined) ||
+        (initialRiskAmount !== undefined && (!decimal(initialRiskAmount) || !/^[A-Z]{3}$/.test(initialRiskCurrency!)))) {
+      throw new Error("Initial risk must be a positive decimal with a three-letter currency in trade row " + (index + 1) + ".");
+    }
     const setup = optionalText(row.setup, "setup", 80);
     const emotion = optionalText(row.emotion, "emotion", 32);
     const notes = optionalText(row.notes, "review notes", 5000);
@@ -92,6 +98,7 @@ function validateTrades(value: unknown): JournalTrade[] {
       id: row.id, symbol: row.symbol, side: row.side as Side,
       entry: row.entry, exit: row.exit as string, quantity: row.quantity,
       createdAt: row.createdAt, ...(typeof row.closedAt === "string" ? { closedAt: row.closedAt } : {}), syncState: "pending",
+      ...(initialRiskAmount !== undefined ? { initialRiskAmount, initialRiskCurrency } : {}),
       ...(setup !== undefined ? { setup } : {}),
       ...(confluences !== undefined ? { confluences } : {}),
       ...(emotion !== undefined ? { emotion } : {}),

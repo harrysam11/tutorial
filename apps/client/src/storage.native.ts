@@ -133,6 +133,7 @@ export const mergeRemoteTrades: JournalStorage["mergeRemoteTrades"] = async remo
           createdAt: remote.opened_at,
           ...(remote.closed_at ? { closedAt: remote.closed_at } : previousTrade?.closedAt ? { closedAt: previousTrade.closedAt } : {}),
           syncState: "synced",
+          ...(previousTrade?.initialRiskAmount && previousTrade.initialRiskCurrency ? { initialRiskAmount: previousTrade.initialRiskAmount, initialRiskCurrency: previousTrade.initialRiskCurrency } : {}),
           ...(previousTrade?.importMetadata ? { importMetadata: previousTrade.importMetadata } : {}),
           ...reviewFieldsFromRemote(remote.review_metadata)
         };
@@ -173,7 +174,7 @@ export const resolveRemoteTrade: JournalStorage["resolveRemoteTrade"] = async re
     await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",remote.id);
     if(remote.deleted_at) await db.runAsync("DELETE FROM journal_trades WHERE id=?",remote.id);
     else {
-      const local:JournalTrade={id:remote.id,symbol:remote.symbol,side:remote.side==="long"?"Long":"Short",entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),quantity:String(remote.quantity),createdAt:remote.opened_at,...(remote.closed_at?{closedAt:remote.closed_at}:{}),syncState:"synced",...reviewFieldsFromRemote(remote.review_metadata)};
+      const local:JournalTrade={id:remote.id,symbol:remote.symbol,side:remote.side==="long"?"Long":"Short",entry:String(remote.entry_price),exit:remote.exit_price===null?"":String(remote.exit_price),quantity:String(remote.quantity),createdAt:remote.opened_at,...(remote.closed_at?{closedAt:remote.closed_at}:{}),syncState:"synced",...(previousTrade?.initialRiskAmount&&previousTrade.initialRiskCurrency?{initialRiskAmount:previousTrade.initialRiskAmount,initialRiskCurrency:previousTrade.initialRiskCurrency}:{}),...reviewFieldsFromRemote(remote.review_metadata)};
       await db.runAsync("INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,created_at=excluded.created_at,sync_state='synced'",local.id,JSON.stringify(local),local.createdAt);
     }
     await db.runAsync("INSERT INTO legacy_trade_mappings(trade_id,workspace_id,account_id,instrument_id,updated_at,server_version) VALUES(?,?,?,?,?,?) ON CONFLICT(trade_id) DO UPDATE SET workspace_id=excluded.workspace_id,account_id=excluded.account_id,instrument_id=excluded.instrument_id,updated_at=excluded.updated_at,server_version=excluded.server_version",remote.id,remote.workspace_id,remote.account_id,remote.instrument_id,new Date().toISOString(),remote.version);

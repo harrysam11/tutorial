@@ -52,6 +52,8 @@ export default function App() {
   const [entry, setEntry] = useState("");
   const [exit, setExit] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [initialRiskAmount, setInitialRiskAmount] = useState("");
+  const [initialRiskCurrency, setInitialRiskCurrency] = useState("USD");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -110,7 +112,8 @@ export default function App() {
       return;
     }
     if (!isPositiveDecimal(entry.trim()) || !isPositiveDecimal(quantity.trim()) ||
-        (exit.trim() && !isPositiveDecimal(exit.trim()))) {
+        (exit.trim() && !isPositiveDecimal(exit.trim())) ||
+        (initialRiskAmount.trim() && (!isPositiveDecimal(initialRiskAmount.trim()) || !/^[A-Z]{3}$/.test(initialRiskCurrency.trim().toUpperCase())))) {
       setMessage("Prices and quantity must be valid positive decimal values.");
       return;
     }
@@ -120,7 +123,9 @@ export default function App() {
       symbol: cleanSymbol, side, entry: entry.trim(), exit: exit.trim(),
       quantity: quantity.trim(), createdAt: existing?.createdAt ?? new Date().toISOString(),
       ...(exit.trim() ? (existing?.exit.trim() ? (existing.closedAt ? { closedAt: existing.closedAt } : {}) : { closedAt: new Date().toISOString() }) : {}),
-      syncState: "pending", setup: reviewSetup.trim(),
+      syncState: "pending",
+      ...(initialRiskAmount.trim() ? { initialRiskAmount: initialRiskAmount.trim(), initialRiskCurrency: initialRiskCurrency.trim().toUpperCase() } : {}),
+      setup: reviewSetup.trim(),
       confluences: reviewConfluences.split(",").map(value => value.trim()).filter(Boolean).slice(0, 20),
       emotion: reviewEmotion, notes: reviewNotes.trim(), lesson: reviewLesson.trim()
     };
@@ -128,7 +133,7 @@ export default function App() {
     try {
       await saveTrade(trade);
       await refreshTrades();
-      setEntry(""); setExit(""); setQuantity(""); setEditingId(null);
+      setEntry(""); setExit(""); setQuantity(""); setInitialRiskAmount(""); setInitialRiskCurrency("USD"); setEditingId(null);
       setReviewSetup(""); setReviewConfluences(""); setReviewEmotion("neutral"); setReviewNotes(""); setReviewLesson("");
       setMessage("Saved locally on this device. Your entry remains available offline.");
     } catch (error) {
@@ -145,6 +150,7 @@ export default function App() {
     setEntry(trade.entry);
     setExit(trade.exit);
     setQuantity(trade.quantity);
+    setInitialRiskAmount(trade.initialRiskAmount ?? ""); setInitialRiskCurrency(trade.initialRiskCurrency ?? "USD");
     setReviewSetup(trade.setup ?? ""); setReviewConfluences((trade.confluences ?? []).join(", "));
     setReviewEmotion(trade.emotion ?? "neutral"); setReviewNotes(trade.notes ?? ""); setReviewLesson(trade.lesson ?? "");
     setMessage("Editing a local copy. Save changes to update the journal.");
@@ -316,6 +322,11 @@ export default function App() {
             <View style={styles.column}><Field label="Exit price (optional)" value={exit} onChangeText={setExit} placeholder="Open trade" keyboardType="decimal-pad" /></View>
           </View>
           <Field label="Quantity" value={quantity} onChangeText={setQuantity} placeholder="e.g. 0.10" keyboardType="decimal-pad" />
+          <Text style={styles.backupWarning}>Optional R-multiple input: record actual initial monetary risk, not a guessed stop distance.</Text>
+          <View style={styles.twoColumns}>
+            <View style={styles.column}><Field label="Initial risk amount (optional)" value={initialRiskAmount} onChangeText={setInitialRiskAmount} placeholder="Verified risk" keyboardType="decimal-pad" /></View>
+            <View style={styles.column}><Field label="Risk currency" value={initialRiskCurrency} onChangeText={v=>setInitialRiskCurrency(v.toUpperCase())} placeholder="USD" /></View>
+          </View>
           <View style={styles.reviewDivider} />
           <Text style={styles.sectionTitle}>Trade review</Text>
           <Text style={styles.backupWarning}>Optional process notes. Stored locally and in encrypted backups. Cloud review sync requires the review-metadata migration on the selected workspace.</Text>
