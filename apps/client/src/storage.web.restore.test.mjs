@@ -96,7 +96,7 @@ describe("web IndexedDB backup restore transaction", () => {
     await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
     expect(legacyStorage.values.get("samfxbook.instrument-specs.v1")).toBe(JSON.stringify([incomingSpec]));
     expect(legacyStorage.values.has("samfxbook.instrument-specs.idb-migrated.v1")).toBe(false);
-    expect(await storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
+    await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
   });
 
   it("keeps corrupt legacy data intact and allows retry after the value is repaired", async () => {
