@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 
-const harness = vi.hoisted(() => ({ db: null, raw: null, failOn: null, nextId: 1, exclusiveCalls: 0, regularCalls: 0 }));
+const harness = vi.hoisted(() => ({ db: null, raw: null, failOn: null, nextId: 1, exclusiveCalls: 0, regularCalls: 0, asyncStorage: new Map() }));
 
 vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: async () => harness.db
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: { getItem: async key => key === "samfxbook.instrument-specs.sqlite-migrated.v1" ? "1" : null, setItem: async () => undefined }
+  default: { getItem: async key => harness.asyncStorage.get(key) ?? null, setItem: async (key, value) => { harness.asyncStorage.set(key, value); } }
 }));
 vi.mock("expo-crypto", () => ({
   randomUUID: () => "restore-test-" + harness.nextId++
@@ -99,6 +99,20 @@ describe("native SQLite backup restore transaction", () => {
     harness.nextId = 1;
     harness.exclusiveCalls = 0;
     harness.regularCalls = 0;
+    harness.asyncStorage = new Map([["samfxbook.instrument-specs.sqlite-migrated.v1", "1"]]);
+  });
+
+
+  it("migrates valid legacy AsyncStorage specifications into SQLite without deleting the legacy copy", async () => {
+    const raw = createHarness();
+    harness.asyncStorage.delete("samfxbook.instrument-specs.sqlite-migrated.v1");
+    harness.asyncStorage.set("samfxbook.instrument-specs.v1", JSON.stringify([incomingSpec]));
+    const storage = await loadAdapter();
+
+    expect(await storage.loadInstrumentSpecs()).toEqual([incomingSpec]);
+    expect(harness.asyncStorage.get("samfxbook.instrument-specs.v1")).toBe(JSON.stringify([incomingSpec]));
+    expect(harness.asyncStorage.get("samfxbook.instrument-specs.sqlite-migrated.v1")).toBe("1");
+    expect(raw.prepare("SELECT COUNT(*) AS count FROM confirmed_instrument_specs").get().count).toBe(1);
   });
 
   it("rolls back trades, executions, specifications and outbox after a late write failure", async () => {
