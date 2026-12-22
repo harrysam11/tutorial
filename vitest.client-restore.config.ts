@@ -9,7 +9,8 @@ export default defineConfig({
       "apps/client/src/backup-trade-merge-plan.test.ts",
       "apps/client/src/backup-trade-merge.test.ts",
       "apps/client/src/instrument-spec-validation.test.ts",
-      "apps/client/src/storage.native.restore.test.mjs"
+      "apps/client/src/storage.native.restore.test.mjs",
+      "apps/client/src/storage.web.restore.test.mjs"
     ]
   }
 });
