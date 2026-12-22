@@ -79,7 +79,7 @@ describe("web IndexedDB backup restore transaction", () => {
 
   it("preserves a conflicting IndexedDB specification and leaves migration retryable", async () => {
     const conflicting = { ...incomingSpec, contractMultiplier: "999" };
-    const open = indexedDB.open("samfxbook-local", 5);
+    const open = indexedDB.open("samfxbook-local", 4);
     const db = await new Promise((resolve, reject) => {
       open.onupgradeneeded = () => {
         const s = open.result.createObjectStore("confirmedInstrumentSpecs", { keyPath: "key" });
