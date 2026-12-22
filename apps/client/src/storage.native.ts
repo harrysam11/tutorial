@@ -50,6 +50,10 @@ async function database() {
       await AsyncStorage.setItem(SPECS_MIGRATION_KEY, "1");
     }
     return db;
+  }).catch(error => {
+    // A repaired legacy value must be retryable without forcing an app restart.
+    databasePromise = undefined;
+    throw error;
   });
   return databasePromise;
 }
