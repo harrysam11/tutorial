@@ -48,6 +48,12 @@ cd apps/client
 npx expo start
 ```
 
-Use only the Supabase public/publishable client key in the app environment. Account creation is intentionally not exposed in the app; users must be provisioned or invited by an administrator.
+### Web-first deployment
+
+The Expo web target is explicitly configured as a single-page app for static hosting. For Vercel, set the project Root Directory to `apps/client`; the checked-in `apps/client/vercel.json` builds with `npx expo export --platform web`, serves `dist`, and rewrites deep links to the SPA entry point.
+
+Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the Vercel environment only when cloud sync is enabled. Use the publishable/anon key, never a service-role or secret key. Local journaling remains available without cloud configuration. Deployments are intentionally not triggered by this repository workflow.
+
+Account creation is intentionally not exposed in the app; users must be provisioned or invited by an administrator.
 
 See [architecture](docs/architecture.md), [offline-first behavior](docs/offline-first.md), [sync protocol](docs/sync-protocol.md), and [recovery inventory](docs/recovery-status.md).

@@ -5,8 +5,16 @@
     "version": "2.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "platforms": ["android", "web"],
-    "web": {"bundler": "metro"},
-    "android": {"package": "com.samfxbook.app"}
+    "platforms": [
+      "android",
+      "web"
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "android": {
+      "package": "com.samfxbook.app"
+    }
   }
 }
