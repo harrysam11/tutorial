@@ -132,6 +132,23 @@ describe("native SQLite backup restore transaction", () => {
       .toBe(JSON.stringify(conflicting));
   });
 
+  it("rolls back earlier legacy inserts when a later SQLite spec conflicts", async () => {
+    const raw = createHarness();
+    const conflicting = { ...existingSpec, contractMultiplier: "999" };
+    raw.exec("CREATE TABLE confirmed_instrument_specs (spec_key TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL)");
+    raw.prepare("INSERT INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?)")
+      .run("GBPUSD::USD", JSON.stringify(conflicting));
+    harness.asyncStorage.delete("samfxbook.instrument-specs.sqlite-migrated.v1");
+    harness.asyncStorage.set("samfxbook.instrument-specs.v1", JSON.stringify([incomingSpec, existingSpec]));
+    const storage = await loadAdapter();
+
+    await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
+    expect(raw.prepare("SELECT COUNT(*) AS count FROM confirmed_instrument_specs WHERE spec_key=?").get("XAUUSD::INR").count).toBe(0);
+    expect(raw.prepare("SELECT payload FROM confirmed_instrument_specs WHERE spec_key=?").get("GBPUSD::USD").payload)
+      .toBe(JSON.stringify(conflicting));
+    expect(harness.asyncStorage.has("samfxbook.instrument-specs.sqlite-migrated.v1")).toBe(false);
+  });
+
   it("keeps corrupt legacy data intact and allows retry after the value is repaired", async () => {
     createHarness();
     const corrupt = "{not-json";
