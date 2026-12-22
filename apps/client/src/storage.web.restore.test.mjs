@@ -177,6 +177,24 @@ describe("web IndexedDB backup restore transaction", () => {
     await storage.loadTrades();
     await seed(storage);
 
+    const open = indexedDB.open("samfxbook-local", 5);
+    const db = await new Promise((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const staleTx = db.transaction("outbox", "readwrite");
+    staleTx.objectStore("outbox").put({
+      id: "stale-execution-delete", entityId: incomingExecution.id,
+      operation: "execution.delete", payload: JSON.stringify({ id: incomingExecution.id, tradeId: incomingExecution.tradeId }),
+      createdAt: "2026-12-18T00:00:00.000Z"
+    });
+    await new Promise((resolve, reject) => {
+      staleTx.oncomplete = resolve;
+      staleTx.onerror = () => reject(staleTx.error);
+      staleTx.onabort = () => reject(staleTx.error);
+    });
+    db.close();
+
     const result = await storage.restoreBackupData([incomingTrade], [incomingExecution], [incomingSpec]);
 
     expect(result).toEqual({ newTrades: 1, newExecutions: 1, identicalExecutions: 0, newInstrumentSpecs: 1 });
@@ -185,5 +203,8 @@ describe("web IndexedDB backup restore transaction", () => {
     expect(after.executions).toHaveLength(2);
     expect(after.specs).toHaveLength(2);
     expect(after.outbox).toHaveLength(4);
+    const executionEvents = after.outbox.filter(event => event.entityId === incomingExecution.id);
+    expect(executionEvents).toHaveLength(1);
+    expect(executionEvents[0].operation).toBe("execution.upsert");
   });
 });
