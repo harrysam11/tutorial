@@ -6,6 +6,7 @@ import { createSupabaseTransport, pullSupabaseTrades, pullSupabaseExecutions, fe
 import { syncPendingChanges } from "./sync.engine";
 import { getSupabase } from "./supabase";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
+import { syncConfirmedInstrumentSpecs } from "./instrument-spec-sync";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -110,13 +111,20 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
       );
       const pulled=await pullSupabaseTrades(workspaceId);
       const pulledExecutions=await pullSupabaseExecutions(workspaceId);
+      let instrumentSummary="";
+      try {
+        const profileSync=await syncConfirmedInstrumentSpecs(workspaceId,trades);
+        instrumentSummary="; instrument profiles uploaded "+profileSync.uploaded+", downloaded "+profileSync.downloaded+", updated instruments "+profileSync.updatedInstruments+", unmapped "+profileSync.unmapped;
+      } catch(error) {
+        instrumentSummary="; instrument profile sync issue: "+(error instanceof Error?error.message:"unknown error");
+      }
       const versionConflicts=await Promise.all(result.conflicts.map(async conflict=>{
         if(conflict.reason!=="server_version_conflict")return {...conflict,remote:null};
         try{return {...conflict,remote:await fetchSupabaseTrade(workspaceId,conflict.entityId)};}
         catch{return {...conflict,remote:null};}
       }));
       setConflicts(versionConflicts);
-      setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; pulled/updated "+pulled.applied+"; protected local conflicts "+pulled.conflicts.length+"; executions pulled/updated "+pulledExecutions.applied+"; execution conflicts "+pulledExecutions.conflicts.length+". Review version conflicts below.");
+      setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; pulled/updated "+pulled.applied+"; protected local conflicts "+pulled.conflicts.length+"; executions pulled/updated "+pulledExecutions.applied+"; execution conflicts "+pulledExecutions.conflicts.length+instrumentSummary+". Review version conflicts below.");
     }catch(error){setNotice(error instanceof Error?error.message:"Cloud sync failed. Local entries remain saved.");}
     finally{setBusy(false);}
   }

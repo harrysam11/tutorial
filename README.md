@@ -6,13 +6,16 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 
 - Expo + React Native client targeting Android and web.
 - Local journal storage: SQLite on Android and IndexedDB on web.
-- Create, edit, delete, list and count-based journal analytics.
+- Create, edit, delete and list journal trades; count-based journal analytics and review tags.
 - Durable local outbox for upserts and deletion tombstones.
 - Optional Supabase password sign-in, workspace selection/creation, and user-triggered cloud sync.
 - Explicit legacy-trade mapping to workspace, account and instrument; no broker metadata is guessed.
 - Version-aware sync with idempotent events, pull/merge, pending-local protection and explicit conflict resolution.
+- Universal CSV/TSV/XLSX import with custom column mapping, worksheet selection, row preview, duplicate detection, reusable local templates and preserved source metadata.
 - Encrypted backup/restore using AES-256-GCM and PBKDF2-SHA256; restore validates records and rejects ID collisions rather than overwriting.
 - Web app-shell caching after the first successful online visit.
+- Execution ledger with partial opening/closing fills, fee capture by currency and FIFO realized gross P&L when the complete execution history is available; legacy trades use the confirmed trade-header calculation.
+- User-confirmed instrument multipliers and quote-to-account FX rates; profiles are included in encrypted backups and can be synced manually to workspace instruments with version checks. Ambiguous multi-account mappings remain local.
 - TypeScript decimal P&L foundation and a Rust finance-core crate with tests. The Rust core is not yet integrated into the UI.
 
 ## Verification status
@@ -28,7 +31,7 @@ The current PR still requires:
 
 ## Financial-data boundaries
 
-Count-based win/loss analytics are available. Malformed closed rows are flagged for review and excluded from win-rate outcomes. Monetary P&L is not presented as complete: correct calculations need user-declared instrument specifications, contract multipliers, fees, and FX conversion inputs where applicable. The current journal does not yet provide full execution history, partial fills, fee capture, tagging, or import workflows.
+Count-based win/loss analytics are available. Malformed closed rows are flagged for review and excluded from win-rate outcomes. Gross monetary P&L requires user-confirmed instrument multipliers and quote-to-account FX rates. When opening and closing execution fills are present and quantity-balanced, realized gross P&L is matched FIFO; otherwise a closed trade with no execution rows uses its trade-header entry, exit and quantity. Incomplete execution histories and adjustment rows are excluded. Fees are captured and summarized by currency but are not deducted; swaps, funding and historical FX rates are not included. No contract specifications or FX rates are inferred.
 
 No broker order execution, credential storage, custody, withdrawals or automatic trading is included. Never put Supabase service-role keys or other privileged secrets in the client. Local working databases are not separately encrypted at rest; encrypted backup protection does not change that boundary.
 

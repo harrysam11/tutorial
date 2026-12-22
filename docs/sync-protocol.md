@@ -25,6 +25,7 @@ The latest Supabase platform checks completed for security, performance and heal
 5. The sync transport submits each immutable outbox event to `apply_trade_sync_event`.
 6. The client acknowledges only exact event IDs accepted by the server. Conflicts and unmapped events remain queued.
 7. Pull reads workspace-visible journal rows through RLS and merges them locally. Local rows with pending outbox events are protected from remote overwrite.
+8. Confirmed instrument calculation profiles can be synced manually through the workspace instrument's versioned `specification` JSON. A compare-and-swap version check prevents overwriting a concurrent change; conflicting confirmations fail closed. Profiles without an unambiguous single-account mapping remain local.
 
 ## Event contract
 
@@ -64,7 +65,7 @@ The RPC returns `accepted` with the new version or `conflict` with the current s
 - No contract multiplier, lot size, pip value, FX conversion, fees or closing timestamp is inferred.
 - The instrument adapter is marked manual-only until a verified instrument specification exists.
 - No broker credentials, signing keys, order placement, custody or withdrawals are part of this system.
-- P&L calculation remains restricted to explicitly configured calculation adapters.
+- P&L calculation remains restricted to explicitly configured calculation adapters. Confirmed profiles are workspace-level instrument metadata, not broker-specific guarantees; ambiguous multi-account mappings are not uploaded. FIFO realized P&L is used only when opening/closing fills are complete and quantity-balanced. Fees are reported separately and are not deducted; historical FX, swaps and funding are not included.
 
 ## Explicit conflict resolution
 
