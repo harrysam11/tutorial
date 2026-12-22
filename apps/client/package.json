@@ -20,7 +20,10 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
-    "react-native-web": "^0.21.4"
+    "react-native-web": "^0.21.4",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.18",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/react": "~19.3.0"

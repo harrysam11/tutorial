@@ -2,7 +2,7 @@ import type { JournalTrade, Side } from "./storage.types";
 export type ImportField = "symbol" | "side" | "entry" | "exit" | "quantity" | "createdAt" | "closedAt" | "initialRiskAmount" | "initialRiskCurrency";
 export type ImportMapping = Partial<Record<ImportField, number>>;
 export type ImportDelimiter = "," | "\t" | ";";
-export type ImportAnalysis = { headers:string[]; rows:string[][]; suggested:ImportMapping; ambiguous:ImportField[]; delimiter:ImportDelimiter };
+export type ImportAnalysis = { headers:string[]; rows:string[][]; suggested:ImportMapping; ambiguous:ImportField[]; delimiter:ImportDelimiter; sourceFormat?:"xlsx"; sourceFileName?:string; worksheetName?:string; workbookWarnings?:string[] };
 const MAX_CHARS=2*1024*1024,MAX_ROWS=10_000,MAX_COLUMNS=100;
 const DECIMAL=/^(?=.*[1-9])\d+(\.\d+)?$/;
 const ALIASES:Record<ImportField,string[]>={
@@ -61,7 +61,7 @@ export function mapImportedTrades(analysis:ImportAnalysis,mapping:ImportMapping,
   if(rawDate&&(!/^\d{4}-\d{2}-\d{2}(?:[Tt ][0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][0-2]\d:[0-5]\d)?)?$/.test(rawDate)||!Number.isFinite(Date.parse(rawDate))))throw new Error(`Row ${index+2} has an unrecognized or ambiguous date. Use YYYY-MM-DD or ISO 8601 date/time, or ignore that column.`);
   if(rawClosedAt&&(!exit||!/^\d{4}-\d{2}-\d{2}(?:[Tt ][0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][0-2]\d:[0-5]\d)?)?$/.test(rawClosedAt)||!Number.isFinite(Date.parse(rawClosedAt))))throw new Error(`Row ${index+2} has a close timestamp without a valid closed trade or ISO date/time.`);
   if((initialRiskAmount!=="")!==(initialRiskCurrency!=="")||(initialRiskAmount!==""&&!DECIMAL.test(initialRiskAmount))||(initialRiskCurrency!==""&&!/^[A-Z]{3}$/.test(initialRiskCurrency)))throw new Error(`Row ${index+2} has incomplete or invalid initial risk amount/currency.`);
-  const importMetadata={sourceFormat:sourceFormat(analysis.delimiter),headers:[...analysis.headers],rawRow:[...cells],mapping:{...mappingSnapshot}};
+  const importMetadata={sourceFormat:analysis.sourceFormat??sourceFormat(analysis.delimiter),headers:[...analysis.headers],rawRow:[...cells],mapping:{...mappingSnapshot},...(analysis.sourceFileName?{sourceFileName:analysis.sourceFileName}:{}),...(analysis.worksheetName?{worksheetName:analysis.worksheetName}:{})};
   if(importMetadata.headers.reduce((n,v)=>n+v.length,0)+importMetadata.rawRow.reduce((n,v)=>n+v.length,0)>20_000)throw new Error(`Row ${index+2} is too large to retain as import source metadata.`);
   return{id:"trade-"+idFactory(),symbol,side,entry,exit,quantity,createdAt,...(rawClosedAt?{closedAt:rawClosedAt}:{}),...(initialRiskAmount?{initialRiskAmount,initialRiskCurrency}:{}),syncState:"pending" as const,importMetadata};
  });
@@ -73,7 +73,7 @@ export type ImportRowDiagnostic={rowNumber:number;cells:string[];trade:JournalTr
 export function diagnoseImportedRows(analysis:ImportAnalysis,mapping:ImportMapping,idFactory:()=>string,now:()=>string=()=>new Date().toISOString()):{rows:ImportRowDiagnostic[];warnings:string[]}{
  const rows:ImportRowDiagnostic[]=[];
  for(let index=0;index<analysis.rows.length;index++){const one={...analysis,rows:[analysis.rows[index]!]};try{const mapped=mapImportedTrades(one,mapping,idFactory,now);rows.push({rowNumber:index+2,cells:analysis.rows[index]!,trade:mapped.trades[0]??null,error:null});}catch(error){rows.push({rowNumber:index+2,cells:analysis.rows[index]!,trade:null,error:error instanceof Error?error.message:"Invalid row."});}}
- const warnings:string[]=[];if(mapping.createdAt===undefined)warnings.push("No date column mapped: import time will be used for each trade.");
+ const warnings:string[]=[...(analysis.workbookWarnings??[])];if(mapping.createdAt===undefined)warnings.push("No date column mapped: import time will be used for each trade.");
  const used=new Set(Object.values(mapping)),ignored=analysis.headers.filter((_,i)=>!used.has(i));if(ignored.length)warnings.push(`Ignored columns: ${ignored.join(", ")}.`);
  return{rows,warnings};
 }

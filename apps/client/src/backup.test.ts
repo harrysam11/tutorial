@@ -88,6 +88,12 @@ describe("encrypted import-source preservation",()=>{
   const restored=await openEncryptedBackup(backup,"correct horse battery staple");
   expect(restored.trades[0]?.importMetadata).toEqual(imported.importMetadata);
  });
+ it("round trips XLSX source file and worksheet metadata",async()=>{
+  const imported:JournalTrade={...trades[0]!,importMetadata:{sourceFormat:"xlsx",headers:["Instrument","Side","Entry","Qty"],rawRow:["XAUUSD","buy","2650.50","0.10"],mapping:{symbol:0,side:1,entry:2,quantity:3},sourceFileName:"broker-export.xlsx",worksheetName:"Closed Trades"}};
+  const backup=await createEncryptedBackup([imported],"correct horse battery staple");
+  const restored=await openEncryptedBackup(backup,"correct horse battery staple");
+  expect(restored.trades[0]?.importMetadata).toEqual(imported.importMetadata);
+ });
  it("rejects malformed preserved import source data",async()=>{
   const imported:JournalTrade={...trades[0]!,importMetadata:{sourceFormat:"csv",headers:["Symbol"],rawRow:["XAUUSD","extra"],mapping:{symbol:0}}};
   await expect(createEncryptedBackup([imported],"correct horse battery staple")).rejects.toThrow("Invalid preserved import source data");

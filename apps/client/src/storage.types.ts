@@ -1,6 +1,6 @@
 export type Side = "Long" | "Short";
 
-export type TradeImportMetadata = { sourceFormat: "csv" | "tsv" | "semicolon-csv"; headers: string[]; rawRow: string[]; mapping: Record<string, number | null> };
+export type TradeImportMetadata = { sourceFormat: "csv" | "tsv" | "semicolon-csv" | "xlsx"; headers: string[]; rawRow: string[]; mapping: Record<string, number | null>; sourceFileName?: string; worksheetName?: string };
 
 export type JournalTrade = {
   id: string;

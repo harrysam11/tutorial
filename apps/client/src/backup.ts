@@ -81,17 +81,17 @@ function validateTrades(value: unknown): JournalTrade[] {
       const headers = Array.isArray(meta?.headers) ? meta.headers : [];
       const rawRow = Array.isArray(meta?.rawRow) ? meta.rawRow : [];
       const mapping = meta?.mapping && typeof meta.mapping === "object" && !Array.isArray(meta.mapping) ? meta.mapping as Record<string, unknown> : {};
-      if (!meta || typeof meta !== "object" || !["csv","tsv","semicolon-csv"].includes(String(meta.sourceFormat)) ||
+      if (!meta || typeof meta !== "object" || !["csv","tsv","semicolon-csv","xlsx"].includes(String(meta.sourceFormat)) ||
           headers.length < 1 || headers.length > 100 || rawRow.length !== headers.length ||
           headers.some(v => typeof v !== "string" || v.length > 256) ||
           rawRow.some(v => typeof v !== "string" || v.length > 4096) ||
-          !meta.mapping || typeof meta.mapping !== "object" || Array.isArray(meta.mapping) ||
+          !meta.mapping || typeof meta.mapping !== "object" || Array.isArray(meta.mapping) ||\n          (meta.sourceFileName !== undefined && (typeof meta.sourceFileName !== "string" || meta.sourceFileName.length > 256)) ||\n          (meta.worksheetName !== undefined && (typeof meta.worksheetName !== "string" || meta.worksheetName.length > 128)) ||
           Object.keys(mapping).some(key => !["symbol","side","entry","exit","quantity","createdAt","closedAt","initialRiskAmount","initialRiskCurrency"].includes(key)) ||
           Object.values(mapping).some(v => v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= headers.length)) ||
           (headers as string[]).reduce((n,v)=>n+v.length,0)+(rawRow as string[]).reduce((n,v)=>n+v.length,0)>20_000) {
         throw new Error("Invalid preserved import source data in trade row " + (index + 1) + ".");
       }
-      importMetadata = { sourceFormat: meta.sourceFormat as "csv"|"tsv"|"semicolon-csv", headers: headers as string[], rawRow: rawRow as string[], mapping: mapping as Record<string,number|null> };
+      importMetadata = { sourceFormat: meta.sourceFormat as "csv"|"tsv"|"semicolon-csv"|"xlsx", headers: headers as string[], rawRow: rawRow as string[], mapping: mapping as Record<string,number|null>, ...(typeof meta.sourceFileName === "string" && meta.sourceFileName.length <= 256 ? { sourceFileName: meta.sourceFileName } : {}), ...(typeof meta.worksheetName === "string" && meta.worksheetName.length <= 128 ? { worksheetName: meta.worksheetName } : {}) };
     }
     seenIds.add(row.id);
     return {
