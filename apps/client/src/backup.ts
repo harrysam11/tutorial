@@ -86,7 +86,8 @@ function validateTrades(value: unknown): JournalTrade[] {
           headers.some(v => typeof v !== "string" || v.length > 256) ||
           rawRow.some(v => typeof v !== "string" || v.length > 4096) ||
           !meta.mapping || typeof meta.mapping !== "object" || Array.isArray(meta.mapping) ||
-          (meta.sourceFileName !== undefined && (typeof meta.sourceFileName !== "string" || meta.sourceFileName.length > 256)) ||\n          (meta.worksheetName !== undefined && (typeof meta.worksheetName !== "string" || meta.worksheetName.length > 128)) ||
+          (meta.sourceFileName !== undefined && (typeof meta.sourceFileName !== "string" || meta.sourceFileName.length > 256)) ||
+          (meta.worksheetName !== undefined && (typeof meta.worksheetName !== "string" || meta.worksheetName.length > 128)) ||
           Object.keys(mapping).some(key => !["symbol","side","entry","exit","quantity","createdAt","closedAt","initialRiskAmount","initialRiskCurrency"].includes(key)) ||
           Object.values(mapping).some(v => v !== null && (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= headers.length)) ||
           (headers as string[]).reduce((n,v)=>n+v.length,0)+(rawRow as string[]).reduce((n,v)=>n+v.length,0)>20_000) {
