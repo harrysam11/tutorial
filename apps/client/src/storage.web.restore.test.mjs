@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 
+const legacyStorage = vi.hoisted(() => ({ values: new Map() }));
+
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
-    getItem: async key => key === "samfxbook.instrument-specs.idb-migrated.v1" ? "1" : null,
-    setItem: async () => undefined
+    getItem: async key => legacyStorage.values.get(key) ?? null,
+    setItem: async (key, value) => { legacyStorage.values.set(key, value); }
   }
 }));
 
@@ -61,6 +63,18 @@ async function snapshot(storage) {
 describe("web IndexedDB backup restore transaction", () => {
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
+    legacyStorage.values = new Map([["samfxbook.instrument-specs.idb-migrated.v1", "1"]]);
+  });
+
+
+  it("migrates valid legacy AsyncStorage specifications into IndexedDB without deleting the legacy copy", async () => {
+    legacyStorage.values.delete("samfxbook.instrument-specs.idb-migrated.v1");
+    legacyStorage.values.set("samfxbook.instrument-specs.v1", JSON.stringify([incomingSpec]));
+    const storage = await loadAdapter();
+
+    expect(await storage.loadInstrumentSpecs()).toEqual([incomingSpec]);
+    expect(legacyStorage.values.get("samfxbook.instrument-specs.v1")).toBe(JSON.stringify([incomingSpec]));
+    expect(legacyStorage.values.get("samfxbook.instrument-specs.idb-migrated.v1")).toBe("1");
   });
 
   it("rolls back trades, executions, specifications and outbox after a late write failure", async () => {
