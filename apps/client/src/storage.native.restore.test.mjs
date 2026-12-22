@@ -115,6 +115,23 @@ describe("native SQLite backup restore transaction", () => {
     expect(raw.prepare("SELECT COUNT(*) AS count FROM confirmed_instrument_specs").get().count).toBe(1);
   });
 
+  it("preserves a conflicting SQLite specification and leaves migration retryable", async () => {
+    const raw = createHarness();
+    const conflicting = { ...incomingSpec, contractMultiplier: "999" };
+    raw.exec("CREATE TABLE confirmed_instrument_specs (spec_key TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL)");
+    raw.prepare("INSERT INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?)")
+      .run("XAUUSD::INR", JSON.stringify(conflicting));
+    harness.asyncStorage.delete("samfxbook.instrument-specs.sqlite-migrated.v1");
+    harness.asyncStorage.set("samfxbook.instrument-specs.v1", JSON.stringify([incomingSpec]));
+    const storage = await loadAdapter();
+
+    await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
+    expect(harness.asyncStorage.get("samfxbook.instrument-specs.v1")).toBe(JSON.stringify([incomingSpec]));
+    expect(harness.asyncStorage.has("samfxbook.instrument-specs.sqlite-migrated.v1")).toBe(false);
+    expect(raw.prepare("SELECT payload FROM confirmed_instrument_specs WHERE spec_key=?").get("XAUUSD::INR").payload)
+      .toBe(JSON.stringify(conflicting));
+  });
+
   it("keeps corrupt legacy data intact and allows retry after the value is repaired", async () => {
     createHarness();
     const corrupt = "{not-json";
