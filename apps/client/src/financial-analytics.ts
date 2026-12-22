@@ -200,6 +200,10 @@ export function calculateExecutionGrossTradePnl(
   if (lots.length || compareDecimals(opened, closed) !== 0) {
     throw new Error("Execution history is incomplete: opening and closing quantities do not balance for this closed trade.");
   }
+  const headerQuantity = requirePositive(trade.quantity, "Trade quantity");
+  if (compareDecimals(opened, headerQuantity) !== 0) {
+    throw new Error("Execution opening quantity does not match the trade-header quantity.");
+  }
   const quotePnl = formatDecimal(quoteTotal);
   const grossPnl = formatDecimal(multiply(quoteTotal, fxRate));
   return {

@@ -90,6 +90,10 @@ describe("execution-aware FIFO gross P&L", () => {
   expect(()=>calculateExecutionGrossTradePnl(trade(),[fill("o","open","2","1.1","2026-12-21T10:00:00Z"),fill("c","close","1","1.105","2026-12-21T10:01:00Z")],spec())).toThrow(/incomplete/);
   expect(()=>calculateExecutionGrossTradePnl(trade(),[fill("o","open","1","1.1","2026-12-21T10:00:00Z"),fill("a","adjustment","1","1.1","2026-12-21T10:01:00Z")],spec())).toThrow(/adjustment rows/);
  });
+ it("rejects execution quantities that disagree with the trade header",()=>{
+  const rows=[fill("o","open","1","1.1","2026-12-21T10:00:00Z"),fill("c","close","1","1.105","2026-12-21T10:01:00Z")];
+  expect(()=>calculateExecutionGrossTradePnl(trade(),rows,spec())).toThrow(/does not match the trade-header quantity/);
+ });
  it("rejects duplicate execution IDs and falls back to trade-header P&L when no ledger rows exist",()=>{
   const open=fill("same","open","1","1.1","2026-12-21T10:00:00Z");
   expect(()=>calculateExecutionGrossTradePnl(trade(),[open,{...open}],spec())).toThrow(/duplicate execution IDs/);
