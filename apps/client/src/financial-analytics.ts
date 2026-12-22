@@ -1,4 +1,5 @@
-import type { JournalTrade } from "./storage.types";
+import type { JournalTrade, TradeExecution } from "./storage.types";
+import { validateTradeExecution } from "./execution-ledger";
 
 export type ConfirmedInstrumentSpec = {
   symbol: string;
@@ -20,7 +21,7 @@ export type GrossPnlResult = {
   quotePnl: string;
   contractMultiplier: string;
   quoteToAccountRate: string;
-  method: "price-difference × quantity × contract-multiplier × FX";
+  method: "price-difference × quantity × contract-multiplier × FX" | "FIFO execution fills × contract multiplier × FX";
 };
 
 type Decimal = { coefficient: bigint; scale: number };
@@ -121,4 +122,90 @@ export function sumGrossPnl(values:string[]):string{
  let total:Decimal={coefficient:0n,scale:0};
  for(const value of values){const next=parseSignedDecimal(value),scale=Math.max(total.scale,next.scale);const a=total.coefficient*10n**BigInt(scale-total.scale),b=next.coefficient*10n**BigInt(scale-next.scale);total={coefficient:a+b,scale};}
  return formatDecimal(total);
+}
+
+function compareDecimals(left: Decimal, right: Decimal): number {
+  const scale = Math.max(left.scale, right.scale);
+  const a = left.coefficient * 10n ** BigInt(scale - left.scale);
+  const b = right.coefficient * 10n ** BigInt(scale - right.scale);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function addSignedDecimals(left: Decimal, right: Decimal): Decimal {
+  const scale = Math.max(left.scale, right.scale);
+  return {
+    coefficient: left.coefficient * 10n ** BigInt(scale - left.scale) +
+      right.coefficient * 10n ** BigInt(scale - right.scale),
+    scale
+  };
+}
+
+/**
+ * Realizes closed execution quantities using FIFO opening lots. If no ledger
+ * rows exist, the explicit trade-header calculation remains the fallback.
+ * Incomplete or ambiguous execution histories fail closed.
+ */
+export function calculateExecutionGrossTradePnl(
+  trade: JournalTrade,
+  executions: TradeExecution[],
+  spec: ConfirmedInstrumentSpec
+): GrossPnlResult {
+  const headerResult = calculateGrossTradePnl(trade, spec);
+  const rows = executions.filter(item => item.tradeId === trade.id);
+  if (!rows.length) return headerResult;
+  const seenIds = new Set<string>();
+  for (const row of rows) {
+    if (seenIds.has(row.id)) throw new Error("Execution history contains duplicate execution IDs.");
+    seenIds.add(row.id);
+    validateTradeExecution(row);
+  }
+  if (rows.some(row => row.action === "adjustment")) {
+    throw new Error("Execution P&L is unavailable for adjustment rows until their quantity effect is explicitly defined.");
+  }
+  const ordered = rows.map((row, index) => ({ row, index })).sort((a, b) =>
+    Date.parse(a.row.occurredAt) - Date.parse(b.row.occurredAt) || a.index - b.index
+  );
+  const multiplier = requirePositive(spec.contractMultiplier, "Contract multiplier");
+  const fxRate = requirePositive(spec.quoteToAccountRate, "Quote-to-account FX rate");
+  const lots: { remaining: Decimal; price: Decimal }[] = [];
+  let opened: Decimal = { coefficient: 0n, scale: 0 };
+  let closed: Decimal = { coefficient: 0n, scale: 0 };
+  let quoteTotal: Decimal = { coefficient: 0n, scale: 0 };
+  let closeCount = 0;
+
+  for (const { row } of ordered) {
+    const quantity = requirePositive(row.quantity, "Execution quantity");
+    const price = requirePositive(row.price, "Execution price");
+    if (row.action === "open") {
+      lots.push({ remaining: quantity, price });
+      opened = addSignedDecimals(opened, quantity);
+      continue;
+    }
+    closeCount++;
+    closed = addSignedDecimals(closed, quantity);
+    let remaining = quantity;
+    while (remaining.coefficient > 0n) {
+      const lot = lots[0];
+      if (!lot) throw new Error("Execution history closes more quantity than its recorded opening fills.");
+      const matched = compareDecimals(remaining, lot.remaining) <= 0 ? remaining : lot.remaining;
+      const difference = trade.side === "Long"
+        ? subtract(price, lot.price)
+        : subtract(lot.price, price);
+      quoteTotal = addSignedDecimals(quoteTotal, multiply(multiply(difference, matched), multiplier));
+      lot.remaining = subtract(lot.remaining, matched);
+      remaining = subtract(remaining, matched);
+      if (lot.remaining.coefficient === 0n) lots.shift();
+    }
+  }
+  if (closeCount === 0) throw new Error("No closing execution fills are recorded for this closed trade.");
+  if (lots.length || compareDecimals(opened, closed) !== 0) {
+    throw new Error("Execution history is incomplete: opening and closing quantities do not balance for this closed trade.");
+  }
+  const quotePnl = formatDecimal(quoteTotal);
+  const grossPnl = formatDecimal(multiply(quoteTotal, fxRate));
+  return {
+    ...headerResult,
+    grossPnl,
+    quotePnl,
+    method: "FIFO execution fills × contract multiplier × FX"
+  };
 }

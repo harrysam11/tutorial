@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calculateGrossTradePnl, sumGrossPnl, type ConfirmedInstrumentSpec } from "./financial-analytics";
+import { calculateGrossTradePnl, calculateExecutionGrossTradePnl, sumGrossPnl, type ConfirmedInstrumentSpec } from "./financial-analytics";
+import type { TradeExecution } from "./storage.types";
 import type { JournalTrade } from "./storage.types";
 
 const trade = (overrides: Partial<JournalTrade> = {}): JournalTrade => ({
@@ -62,4 +63,36 @@ describe("gross P&L aggregation",()=>{
   expect(sumGrossPnl(["0.0000000000000000001","-0.0000000000000000002"])).toBe("-0.0000000000000000001");
  });
  it("rejects malformed signed values",()=>expect(()=>sumGrossPnl(["10","NaN"])).toThrow("signed plain decimal"));
+});
+
+describe("execution-aware FIFO gross P&L", () => {
+ const fill=(id:string,action:"open"|"close"|"adjustment",quantity:string,price:string,occurredAt:string):TradeExecution=>({
+  id,tradeId:"trade-1",action,quantity,price,occurredAt,feeAmount:"0",feeCurrency:"USD",feeToAccountRate:null,source:"manual"
+ });
+ it("matches partial opening and closing fills FIFO with exact decimals",()=>{
+  const rows=[
+   fill("o1","open","1","1.1000","2026-12-21T10:00:00Z"),
+   fill("o2","open","1","1.1020","2026-12-21T10:01:00Z"),
+   fill("c1","close","1","1.1050","2026-12-21T10:02:00Z"),
+   fill("c2","close","1","1.1040","2026-12-21T10:03:00Z")
+  ];
+  expect(calculateExecutionGrossTradePnl(trade(),rows,spec())).toMatchObject({
+   quotePnl:"700",grossPnl:"700",method:"FIFO execution fills × contract multiplier × FX"
+  });
+ });
+ it("handles short trades and account-currency conversion",()=>{
+  const short=trade({side:"Short"});
+  const rows=[fill("o","open","2","1.1050","2026-12-21T10:00:00Z"),fill("c","close","2","1.1000","2026-12-21T10:01:00Z")];
+  expect(calculateExecutionGrossTradePnl(short,rows,spec({quoteToAccountRate:"83"})).grossPnl).toBe("83000");
+ });
+ it("rejects over-closes, unmatched opening lots and adjustments",()=>{
+  expect(()=>calculateExecutionGrossTradePnl(trade(),[fill("c","close","1","1.1050","2026-12-21T10:00:00Z")],spec())).toThrow(/more quantity/);
+  expect(()=>calculateExecutionGrossTradePnl(trade(),[fill("o","open","2","1.1","2026-12-21T10:00:00Z"),fill("c","close","1","1.105","2026-12-21T10:01:00Z")],spec())).toThrow(/incomplete/);
+  expect(()=>calculateExecutionGrossTradePnl(trade(),[fill("o","open","1","1.1","2026-12-21T10:00:00Z"),fill("a","adjustment","1","1.1","2026-12-21T10:01:00Z")],spec())).toThrow(/adjustment rows/);
+ });
+ it("rejects duplicate execution IDs and falls back to trade-header P&L when no ledger rows exist",()=>{
+  const open=fill("same","open","1","1.1","2026-12-21T10:00:00Z");
+  expect(()=>calculateExecutionGrossTradePnl(trade(),[open,{...open}],spec())).toThrow(/duplicate execution IDs/);
+  expect(calculateExecutionGrossTradePnl(trade(),[],spec()).grossPnl).toBe("1000");
+ });
 });

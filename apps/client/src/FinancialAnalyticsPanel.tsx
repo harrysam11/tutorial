@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {Pressable,Text,TextInput,View} from "react-native";
 import type {JournalTrade,TradeExecution} from "./storage.types";
 import type {ConfirmedInstrumentSpec} from "./financial-analytics";
-import {calculateGrossTradePnl,sumGrossPnl} from "./financial-analytics";
+import {calculateExecutionGrossTradePnl,sumGrossPnl} from "./financial-analytics";
 import {calculateMonetaryPerformance} from "./monetary-performance";
 import {calculateEquityCurve} from "./equity-curve";
 import {averageRMultiple,calculateRMultiple,calculateRPerformance} from "./r-multiple";
@@ -22,7 +22,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
  const calculations=useMemo(()=>trades.filter(t=>t.exit.trim()).map(trade=>{
   const spec=specs.find(s=>s.symbol===trade.symbol.toUpperCase()&&s.accountCurrency===activeCurrency.trim().toUpperCase());
   if(!spec)return{trade,pnl:null,error:"No confirmed specification for "+activeCurrency+"."};
-  try{return{trade,pnl:calculateGrossTradePnl(trade,spec).grossPnl,error:null};}
+  try{return{trade,pnl:calculateExecutionGrossTradePnl(trade,executions,spec).grossPnl,error:null};}
   catch(e){return{trade,pnl:null,error:e instanceof Error?e.message:"P&L unavailable."};}
  }),[trades,specs,activeCurrency]);
  const valid=calculations.filter(row=>row.pnl!==null),total=valid.length?sumGrossPnl(valid.map(row=>row.pnl!)):null;
@@ -58,7 +58,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
  const button=(label:string,fn:()=>void)=><Pressable accessibilityRole="button" onPress={fn} style={{backgroundColor:"#263b59",padding:11,borderRadius:8,marginTop:12}}><Text style={{color:"white",fontWeight:"700",textAlign:"center"}}>{label}</Text></Pressable>;
  return <View style={{backgroundColor:"#111d2e",borderColor:"#24354b",borderWidth:1,borderRadius:16,padding:17,marginBottom:27}}>
   <Text style={{color:"#f4f7fb",fontSize:18,fontWeight:"800"}}>Financial analytics · gross P&L</Text>
-  <Text style={{color:"#8fa0b5",fontSize:11,lineHeight:17,marginTop:5}}>Calculations require your confirmed contract multiplier and quote-to-account FX rate. No market specifications or conversions are guessed. Gross P&L excludes commissions, swaps, funding and other costs. It uses trade-header entry, exit and quantity; partial execution aggregation and historical FX rates are not implemented. Specifications are local to this device; encrypted backups preserve them.</Text>
+  <Text style={{color:"#8fa0b5",fontSize:11,lineHeight:17,marginTop:5}}>Calculations require your confirmed contract multiplier and quote-to-account FX rate. No market specifications or conversions are guessed. When execution rows exist, P&L FIFO-matches opening and closing fills; incomplete histories and adjustment rows are excluded. Trades without execution rows use the trade-header entry, exit and quantity. Costs are excluded, and one confirmed quote-to-account rate is used rather than historical FX rates. Specifications are local to this device; encrypted backups preserve them.</Text>
   <Input label="Show account currency" value={activeCurrency} onChangeText={v=>setActiveCurrency(v.toUpperCase())} placeholder="USD"/>
   <View style={{backgroundColor:"#0b1524",padding:12,borderRadius:9,marginTop:12}}>
    <Text style={{color:"#91a3b9",fontSize:10,fontWeight:"700"}}>CONFIRMED GROSS P&L · {activeCurrency}</Text>
