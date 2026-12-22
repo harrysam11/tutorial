@@ -1,6 +1,7 @@
 import { reviewFieldsFromRemote } from "./trade-review-sync";
 import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteExecution, RemoteMergeResult, TradeExecution } from "./storage.types";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
+import { mergeBackupTrade } from "./backup-trade-merge";
 const NAME="samfxbook-local"; const VERSION=4; let dbPromise:Promise<IDBDatabase>|undefined;
 function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
 function database():Promise<IDBDatabase>{
@@ -57,8 +58,12 @@ export const mergeTrades:JournalStorage["mergeTrades"]=async trades=>{
   req.onsuccess=()=>{
    const old=req.result as JournalTrade|undefined;
    if(old){
-    const same=old.symbol===trade.symbol&&old.side===trade.side&&old.entry===trade.entry&&old.exit===trade.exit&&old.quantity===trade.quantity&&old.createdAt===trade.createdAt;
-    if(!same){conflict=new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");tx.abort();}
+    const merged=mergeBackupTrade(old,trade);
+    if(!merged){conflict=new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");tx.abort();return;}
+    if(merged.changed){
+     store.put(merged.trade);
+     replaceOutbox(outbox,trade.id,{id:newOutboxId(),entityId:trade.id,operation:"trade.upsert",payload:JSON.stringify(merged.trade),createdAt:new Date().toISOString()});
+    }
     return;
    }
    const local={...trade,syncState:"pending" as const};store.add(local);

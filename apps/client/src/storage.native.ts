@@ -3,6 +3,7 @@ import * as SQLite from "expo-sqlite";
 import { randomUUID } from "expo-crypto";
 import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteExecution, RemoteMergeResult, TradeExecution } from "./storage.types";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
+import { mergeBackupTrade } from "./backup-trade-merge";
 const DATABASE_NAME = "samfxbook-local.db";
 let databasePromise: ReturnType<typeof SQLite.openDatabaseAsync> | undefined;
 async function database() {
@@ -60,8 +61,14 @@ export const mergeTrades: JournalStorage["mergeTrades"] = async trades => {
       const existing=await db.getFirstAsync<{payload:string}>("SELECT payload FROM journal_trades WHERE id=?",trade.id);
       if(existing){
         const current=JSON.parse(existing.payload) as JournalTrade;
-        const same=current.symbol===trade.symbol&&current.side===trade.side&&current.entry===trade.entry&&current.exit===trade.exit&&current.quantity===trade.quantity&&current.createdAt===trade.createdAt;
-        if(!same) throw new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");
+        const merged=mergeBackupTrade(current,trade);
+        if(!merged) throw new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");
+        if(merged.changed){
+          const payload=JSON.stringify(merged.trade);
+          await db.runAsync("UPDATE journal_trades SET payload=?,sync_state='pending' WHERE id=?",payload,trade.id);
+          await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",trade.id);
+          await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),trade.id,payload,new Date().toISOString());
+        }
         continue;
       }
       const local={...trade,syncState:"pending" as const}; const payload=JSON.stringify(local);
