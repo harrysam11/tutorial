@@ -34,6 +34,8 @@ jobs:
         run: npm audit --audit-level=low
       - run: npm run typecheck
       - run: npm test
+      - name: Test client backup and restore validation
+        run: npm run test:client-restore
       - run: cargo test --manifest-path crates/finance-core/Cargo.toml
       - run: npx expo export --platform web --output-dir "$RUNNER_TEMP/samfxbook-web"
         working-directory: apps/client
