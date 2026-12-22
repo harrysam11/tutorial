@@ -13,6 +13,8 @@ import UniversalImportPanel from "./src/UniversalImportPanel";
 import RiskCenterPanel from "./src/RiskCenterPanel";
 import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
 import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
+import { planBackupExecutionMerge } from "./src/backup-execution-merge";
+import { mergeBackupTrade } from "./src/backup-trade-merge";
 import { loadInstrumentSpecs, assertInstrumentSpecMerge, mergeInstrumentSpecs } from "./src/instrument-specs";
 import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
 import ReportExportPanel from "./src/ReportExportPanel";
@@ -213,13 +215,26 @@ export default function App() {
     setBackupBusy(true);
     try {
       const restored = await openEncryptedBackup(restoreText, backupPassphrase);
+      // Validate every cross-record collision before the first local write.
       await assertInstrumentSpecMerge(restored.instrumentSpecs);
+      const [localTrades, localExecutions] = await Promise.all([loadTrades(), loadExecutions()]);
+      const tradeById = new Map(localTrades.map(trade => [trade.id, trade]));
+      for (const incoming of restored.trades) {
+        const existing = tradeById.get(incoming.id);
+        if (existing && !mergeBackupTrade(existing, incoming)) {
+          throw new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were restored.");
+        }
+        if (!existing) tradeById.set(incoming.id, incoming);
+      }
+      const executionPlan = planBackupExecutionMerge(
+        localExecutions, restored.executions, new Set(tradeById.keys())
+      );
       const count = await mergeTrades(restored.trades);
-      for (const execution of restored.executions) await saveExecution(execution);
+      for (const execution of executionPlan.additions) await saveExecution(execution);
       const specCount = await mergeInstrumentSpecs(restored.instrumentSpecs);
       await refreshTrades();
       setRestoreText("");
-      setMessage(`Backup checked. ${count} new trade entr${count === 1 ? "y was" : "ies were"} and ${restored.executions.length} executions restored; ${specCount} instrument specifications added.`);
+      setMessage(`Backup checked. ${count} new trade entr${count === 1 ? "y was" : "ies were"} and ${executionPlan.additions.length} new executions restored (${executionPlan.identical} identical skipped); ${specCount} instrument specifications added.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not restore this backup.");
     } finally {
