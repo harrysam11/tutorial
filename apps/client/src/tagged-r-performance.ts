@@ -22,7 +22,8 @@ function summarize(rows: TaggedRTrade[], tags: (row: TaggedRTrade) => string[]):
   }
   return [...groups.values()].map(group => {
     const values = [...group.values.values()];
-    return { label: group.label, trades: values.length, ...calculateRPerformance(values) };
+    const { trades: _tradeCount, ...metrics } = calculateRPerformance(values);
+    return { label: group.label, trades: values.length, ...metrics };
   }).sort((a, b) => b.trades - a.trades || a.label.localeCompare(b.label));
 }
 

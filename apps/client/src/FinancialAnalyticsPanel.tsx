@@ -39,7 +39,7 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
   const byId=new Map(valid.map(row=>[row.trade.id,row.trade]));
   return calculateTaggedRPerformance(rRows.map(row=>{
    const trade=byId.get(row.tradeId)!;
-   return{tradeId:row.tradeId,r:row.r,setup:trade.setup,confluences:trade.confluences};
+   return{tradeId:row.tradeId,r:row.r,...(trade.setup!==undefined?{setup:trade.setup}:{}),...(trade.confluences!==undefined?{confluences:trade.confluences}:{})};
   }));
  },[rRows,valid]);
  const fees=useMemo(()=>{try{return summarizeExecutionFees(executions);}catch{return[];}},[executions]);
