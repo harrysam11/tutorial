@@ -100,6 +100,6 @@ describe("web IndexedDB backup restore transaction", () => {
     expect(after.trades).toHaveLength(2);
     expect(after.executions).toHaveLength(2);
     expect(after.specs).toHaveLength(2);
-    expect(after.outbox).toHaveLength(3);
+    expect(after.outbox).toHaveLength(4);
   });
 });
