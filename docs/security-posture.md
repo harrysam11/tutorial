@@ -7,15 +7,21 @@
 - Public application tables have row-level security policies based on workspace membership and role.
 - Trade and execution sync RPCs are SECURITY INVOKER, use an empty function search path, and are executable by authenticated users only.
 - The internal workspace-role predicate is the only private helper exposed for authenticated policy evaluation. Trigger helper functions are not directly executable by application roles.
-- Anonymous table, sequence and public-function grants are revoked by migration 20261221040000_public_api_privilege_hardening.sql. Default privileges are also restricted for objects created by the migration owner.
+- Migration `20261221040000_public_api_privilege_hardening.sql` revokes anonymous table/sequence/function grants and private helper execution. It is applied to the disposable integration project but **not yet applied to production**.
 - Encrypted backups use AES-256-GCM with PBKDF2-HMAC-SHA256 (600,000 iterations) and authenticated metadata.
+
+## Production project status (read-only inspection)
+
+The production project has only the first four migrations recorded; the privilege-hardening migration above is not applied. Read-only catalog inspection found all 10 public application tables have RLS enabled, but **9 of 10 still grant table privileges to `anon`**. Two private trigger helpers (`bump_trade_version` and `set_updated_at`) are also executable by `anon`. No anonymous policies exist on the instruments table, no public functions are executable by `anon`, and `private.has_workspace_role` remains restricted to authenticated users. RLS therefore remains the row-level barrier, but the least-privilege grant hardening is incomplete. The production project has not been changed.
+
+The existing privilege-hardening migration is ready in the repository. Applying it to production is a separate, approval-gated operation; until then, production security verification is not a pass.
 
 ## Verified in the disposable integration-test project
 
 The privilege-hardening migration was applied to SamFXBook-Integration-Test in Mumbai. The post-migration SQL inspection confirmed:
 
 - 10 public application tables, all with RLS enabled.
-- 0 public tables granting SELECT to anon.
+- 0 public tables granting any table privilege to anon.\n- 0 public sequences granting privileges to anon.\n- 0 private helper functions executable by anon.
 - 0 public functions executable by anon.
 - 36 public RLS policies.
 - Private trigger helpers not executable by authenticated; private.has_workspace_role remains executable by authenticated for RLS evaluation.
@@ -30,7 +36,7 @@ This is a database privilege/RLS configuration check, not an authenticated two-u
 - Native Supabase session storage currently uses AsyncStorage; it is not a hardware-backed secure credential store.
 - Password recovery, MFA, invitation UX, role-management UX and account deletion flows are not implemented.
 - Authenticated two-user tests must verify that one workspace member cannot read or mutate another workspace's data, including execution rows, sync receipts and tombstoned trades.
-- Clean migration bootstrap and the SQL assertion file must be run in a fresh disposable project before production migration approval.
+- Apply the existing privilege-hardening migration to production only after explicit approval, then rerun the SQL assertions and verify 0 anonymous table/sequence grants and 0 anonymous private-helper execution.\n- Clean migration bootstrap and the SQL assertion file must be run in a fresh disposable project before production migration approval.
 - No production migration was applied as part of this hardening pass. Do not treat a clean advisor report as proof of end-to-end security.
 
 ## Database assertion

@@ -22,7 +22,7 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 
 CI enforces a clean npm dependency audit (low severity and above), TypeScript, Vitest and Rust tests, and exports both web and Android JavaScript bundles. Expo Doctor is pinned to a specific version. A green CI run verifies these automated checks; it does not prove a signed native Android APK, device behavior, production authentication isolation, or end-to-end sync against real accounts.
 
-The current PR still requires:
+Production Supabase still needs the existing anonymous-privilege hardening migration applied after approval: read-only inspection found RLS enabled on all 10 public tables, but 9 still grant table privileges to `anon`, and two private trigger helpers remain executable by `anon`. No production change has been made. See [security posture](docs/security-posture.md).\n\nThe current PR still requires:
 - A disposable clean Supabase project test of the reconstructed migrations and schema/policy parity.
 - Authenticated two-user/two-workspace isolation, role enforcement, idempotency and version-conflict integration tests.
 - Android and browser testing of offline recovery, interrupted sync, deletion tombstones and storage upgrades.
