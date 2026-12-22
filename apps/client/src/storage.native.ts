@@ -287,10 +287,10 @@ export const saveInstrumentSpec: JournalStorage["saveInstrumentSpec"] = async va
 export const restoreBackupData: JournalStorage["restoreBackupData"] = async (incomingTrades,incomingExecutions,incomingSpecs) => {
  const db=await database(),specs=validateInstrumentSpecs(incomingSpecs);
  const result={newTrades:0,newExecutions:0,identicalExecutions:0,newInstrumentSpecs:0};
- await db.withTransactionAsync(async()=>{
-  const localTrades=(await db.getAllAsync<{payload:string}>("SELECT payload FROM journal_trades")).map(r=>JSON.parse(r.payload) as JournalTrade);
-  const localExecutions=(await db.getAllAsync<{payload:string}>("SELECT payload FROM trade_executions")).map(r=>JSON.parse(r.payload) as TradeExecution);
-  const localSpecs=(await db.getAllAsync<{payload:string}>("SELECT payload FROM confirmed_instrument_specs")).map(r=>validateInstrumentSpec(JSON.parse(r.payload)));
+ await db.withExclusiveTransactionAsync(async txn=>{
+  const localTrades=(await txn.getAllAsync<{payload:string}>("SELECT payload FROM journal_trades")).map(r=>JSON.parse(r.payload) as JournalTrade);
+  const localExecutions=(await txn.getAllAsync<{payload:string}>("SELECT payload FROM trade_executions")).map(r=>JSON.parse(r.payload) as TradeExecution);
+  const localSpecs=(await txn.getAllAsync<{payload:string}>("SELECT payload FROM confirmed_instrument_specs")).map(r=>validateInstrumentSpec(JSON.parse(r.payload)));
   const tradePlan=planBackupTradeMerge(localTrades,incomingTrades);
   const executionPlan=planBackupExecutionMerge(localExecutions,incomingExecutions,tradePlan.availableTradeIds);
   const specMap=new Map(localSpecs.map(s=>[instrumentSpecKey(s),s]));
@@ -298,11 +298,11 @@ export const restoreBackupData: JournalStorage["restoreBackupData"] = async (inc
   const tradeMap=new Map(localTrades.map(t=>[t.id,t]));
   for(const incoming of incomingTrades){
    const old=tradeMap.get(incoming.id);
-   if(old){const merged=mergeBackupTrade(old,incoming);if(!merged)throw new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");if(merged.changed){const payload=JSON.stringify(merged.trade);await db.runAsync("UPDATE journal_trades SET payload=?,sync_state='pending' WHERE id=?",payload,incoming.id);await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",incoming.id);await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),incoming.id,payload,new Date().toISOString());}}
-   else{const local={...incoming,syncState:"pending" as const},payload=JSON.stringify(local);await db.runAsync("INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'pending')",local.id,payload,local.createdAt);await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),local.id,payload,new Date().toISOString());result.newTrades++;}
+   if(old){const merged=mergeBackupTrade(old,incoming);if(!merged)throw new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");if(merged.changed){const payload=JSON.stringify(merged.trade);await txn.runAsync("UPDATE journal_trades SET payload=?,sync_state='pending' WHERE id=?",payload,incoming.id);await txn.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",incoming.id);await txn.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),incoming.id,payload,new Date().toISOString());}}
+   else{const local={...incoming,syncState:"pending" as const},payload=JSON.stringify(local);await txn.runAsync("INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'pending')",local.id,payload,local.createdAt);await txn.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),local.id,payload,new Date().toISOString());result.newTrades++;}
   }
-  for(const execution of executionPlan.additions){const payload=JSON.stringify(execution);await db.runAsync("INSERT INTO trade_executions(id,trade_id,payload,occurred_at) VALUES(?,?,?,?)",execution.id,execution.tradeId,payload,execution.occurredAt);await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",execution.id);await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'execution.upsert',?,?)","outbox-"+randomUUID(),execution.id,payload,new Date().toISOString());result.newExecutions++;}
-  for(const spec of specs){const key=instrumentSpecKey(spec);if(!specMap.has(key)){await db.runAsync("INSERT INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?)",key,JSON.stringify(spec));result.newInstrumentSpecs++;}}
+  for(const execution of executionPlan.additions){const payload=JSON.stringify(execution);await txn.runAsync("INSERT INTO trade_executions(id,trade_id,payload,occurred_at) VALUES(?,?,?,?)",execution.id,execution.tradeId,payload,execution.occurredAt);await txn.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",execution.id);await txn.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'execution.upsert',?,?)","outbox-"+randomUUID(),execution.id,payload,new Date().toISOString());result.newExecutions++;}
+  for(const spec of specs){const key=instrumentSpecKey(spec);if(!specMap.has(key)){await txn.runAsync("INSERT INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?)",key,JSON.stringify(spec));result.newInstrumentSpecs++;}}
   result.identicalExecutions=executionPlan.identical;
  });
  return result;
