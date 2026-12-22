@@ -77,6 +77,28 @@ describe("web IndexedDB backup restore transaction", () => {
     expect(legacyStorage.values.get("samfxbook.instrument-specs.idb-migrated.v1")).toBe("1");
   });
 
+  it("preserves a conflicting IndexedDB specification and leaves migration retryable", async () => {
+    const conflicting = { ...incomingSpec, contractMultiplier: "999" };
+    const open = indexedDB.open("samfxbook-local", 5);
+    const db = await new Promise((resolve, reject) => {
+      open.onupgradeneeded = () => {
+        const s = open.result.createObjectStore("confirmedInstrumentSpecs", { keyPath: "key" });
+        s.put({ key: "XAUUSD::INR", spec: conflicting });
+      };
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    db.close();
+    legacyStorage.values.delete("samfxbook.instrument-specs.idb-migrated.v1");
+    legacyStorage.values.set("samfxbook.instrument-specs.v1", JSON.stringify([incomingSpec]));
+    const storage = await loadAdapter();
+
+    await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
+    expect(legacyStorage.values.get("samfxbook.instrument-specs.v1")).toBe(JSON.stringify([incomingSpec]));
+    expect(legacyStorage.values.has("samfxbook.instrument-specs.idb-migrated.v1")).toBe(false);
+    expect(await storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
+  });
+
   it("keeps corrupt legacy data intact and allows retry after the value is repaired", async () => {
     legacyStorage.values.delete("samfxbook.instrument-specs.idb-migrated.v1");
     const corrupt = "{not-json";
