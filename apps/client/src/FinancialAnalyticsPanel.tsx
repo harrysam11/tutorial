@@ -8,6 +8,7 @@ import {calculateEquityCurve} from "./equity-curve";
 import {averageRMultiple,calculateRMultiple,calculateRPerformance} from "./r-multiple";
 import {loadInstrumentSpecs,saveInstrumentSpec} from "./instrument-specs";
 import {summarizeExecutionFees} from "./execution-ledger";
+import {calculateTaggedRPerformance} from "./tagged-r-performance";
 function Input({label,value,onChangeText,placeholder,keyboardType="default"}:{label:string;value:string;onChangeText:(v:string)=>void;placeholder:string;keyboardType?:"default"|"decimal-pad"}){
  return <View style={{marginTop:9,flex:1}}><Text style={{color:"#b8c5d5",fontSize:11,fontWeight:"700",marginBottom:6}}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#7f8a9b" keyboardType={keyboardType} autoCapitalize="characters" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:10,fontSize:13}}/></View>;
 }
@@ -34,6 +35,13 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
  const rByTrade=useMemo(()=>new Map(rRows.map(row=>[row.tradeId,row.r])),[rRows]);
  const rExcluded=valid.length-rRows.length;
  const rPerformance=useMemo(()=>calculateRPerformance(rRows.map(row=>row.r)),[rRows]);
+ const taggedRPerformance=useMemo(()=>{
+  const byId=new Map(valid.map(row=>[row.trade.id,row.trade]));
+  return calculateTaggedRPerformance(rRows.map(row=>{
+   const trade=byId.get(row.tradeId)!;
+   return{tradeId:row.tradeId,r:row.r,setup:trade.setup,confluences:trade.confluences};
+  }));
+ },[rRows,valid]);
  const fees=useMemo(()=>{try{return summarizeExecutionFees(executions);}catch{return[];}},[executions]);
  const equity=useMemo(()=>{
   const rows=valid.filter(row=>row.trade.closedAt).map(row=>({tradeId:row.trade.id,closedAt:row.trade.closedAt!,pnl:row.pnl!}));
@@ -77,6 +85,18 @@ export default function FinancialAnalyticsPanel({trades,executions}:{trades:Jour
    </View>)}
   </View>
   <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:9}}>Metrics use only closed trades with a matching confirmed specification in the selected account currency. Expectancy is average gross P&L per included trade; profit factor is gross wins divided by absolute gross losses. Costs are not deducted. R-multiple is gross P&L divided by manually recorded initial monetary risk in the same currency; trades without matching risk amount and currency are excluded from R statistics. R expectancy, win rate and profit factor use only that verified-risk subset; they are not Sharpe/Sortino ratios and exclude costs.</Text>
+  <View style={{height:1,backgroundColor:"#26384e",marginVertical:15}}/>
+  <Text style={{color:"#f4f7fb",fontWeight:"800"}}>Performance by recorded setup</Text>
+  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Uses only trades with confirmed gross P&L and matching recorded initial risk. Labels are your own journal tags; this does not detect ICT setups or confluences.</Text>
+  {taggedRPerformance.setups.length?taggedRPerformance.setups.slice(0,10).map(row=><View key={row.label} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:"#26384e"}}>
+   <Text style={{color:"#f4f7fb",fontWeight:"700"}}>{row.label} · {row.trades} verified trade(s)</Text>
+   <Text style={{color:"#9fc9e9",fontSize:10,marginTop:3}}>Win rate {row.winRatePercent??"—"}% · Expectancy {row.expectancyR??"—"}R · Profit factor {row.profitFactor??(row.profitFactorUnbounded?"∞":"—")}</Text>
+  </View>):<Text style={{color:"#8fa0b5",fontSize:10,marginTop:6}}>No verified-risk trades have a setup label yet.</Text>}
+  <Text style={{color:"#f4f7fb",fontWeight:"800",marginTop:12}}>Performance by recorded confluence</Text>
+  {taggedRPerformance.confluences.length?taggedRPerformance.confluences.slice(0,10).map(row=><View key={row.label} style={{paddingVertical:8,borderBottomWidth:1,borderBottomColor:"#26384e"}}>
+   <Text style={{color:"#f4f7fb",fontWeight:"700"}}>{row.label} · {row.trades} verified trade(s)</Text>
+   <Text style={{color:"#9fc9e9",fontSize:10,marginTop:3}}>Win rate {row.winRatePercent??"—"}% · Expectancy {row.expectancyR??"—"}R · Profit factor {row.profitFactor??(row.profitFactorUnbounded?"∞":"—")}</Text>
+  </View>):<Text style={{color:"#8fa0b5",fontSize:10,marginTop:6}}>No verified-risk trades have confluence labels yet.</Text>}
   <View style={{height:1,backgroundColor:"#26384e",marginVertical:15}}/>
   <Text style={{color:"#f4f7fb",fontWeight:"800"}}>Realized equity curve & drawdown</Text>
   <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Enter your actual starting account balance. Only trades with confirmed gross P&L and a recorded ISO close timestamp are included. Trades with unknown close time are excluded; no timestamps are inferred. Values are in {activeCurrency} and exclude fees, swaps and funding.</Text>
