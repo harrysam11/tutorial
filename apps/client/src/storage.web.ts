@@ -39,6 +39,10 @@ function database():Promise<IDBDatabase>{
    else {const s=request.transaction!.objectStore("outbox");if(!s.indexNames.contains("entityId"))s.createIndex("entityId","entityId");}
   };
   request.onsuccess=()=>{const db=request.result;migrateLegacySpecs(db).then(()=>resolve(db),reject);};request.onerror=()=>reject(request.error??new Error("Unable to open local journal."));request.onblocked=()=>reject(new Error("Close other SamFXBook tabs to upgrade local storage."));
+ }).catch(error => {
+  // Do not cache a rejected open/migration promise; callers may repair legacy data and retry.
+  dbPromise=undefined;
+  throw error;
  });
  return dbPromise;
 }
