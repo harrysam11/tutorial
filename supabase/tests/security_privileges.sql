@@ -28,5 +28,30 @@ begin
   if has_function_privilege('anon','private.has_workspace_role(uuid,text[])','execute') then
     raise exception 'Security check failed: anon can execute workspace membership predicate';
   end if;
+
+  if not has_table_privilege('authenticated','public.instruments','select')
+     or not has_table_privilege('authenticated','public.instruments','update') then
+    raise exception 'Security check failed: authenticated role cannot read/update workspace instrument profiles';
+  end if;
+  if has_table_privilege('anon','public.instruments','select')
+     or has_table_privilege('anon','public.instruments','update') then
+    raise exception 'Security check failed: anon has instrument profile access';
+  end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname='public' and tablename='instruments'
+      and policyname='instruments_select' and cmd='SELECT'
+      and 'authenticated'=any(roles) and qual is not null
+  ) then
+    raise exception 'Security check failed: instruments SELECT membership policy is missing';
+  end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname='public' and tablename='instruments'
+      and policyname='instruments_update' and cmd='UPDATE'
+      and 'authenticated'=any(roles) and qual is not null and with_check is not null
+  ) then
+    raise exception 'Security check failed: instruments UPDATE policy must have USING and WITH CHECK';
+  end if;
 end;
 $$;
