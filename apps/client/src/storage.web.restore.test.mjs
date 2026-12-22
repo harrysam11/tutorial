@@ -99,6 +99,39 @@ describe("web IndexedDB backup restore transaction", () => {
     await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
   });
 
+  it("rolls back earlier legacy inserts when a later IndexedDB spec conflicts", async () => {
+    const conflicting = { ...existingSpec, contractMultiplier: "999" };
+    const open = indexedDB.open("samfxbook-local", 4);
+    const db = await new Promise((resolve, reject) => {
+      open.onupgradeneeded = () => {
+        const s = open.result.createObjectStore("confirmedInstrumentSpecs", { keyPath: "key" });
+        s.put({ key: "GBPUSD::USD", spec: conflicting });
+      };
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    db.close();
+    legacyStorage.values.delete("samfxbook.instrument-specs.idb-migrated.v1");
+    legacyStorage.values.set("samfxbook.instrument-specs.v1", JSON.stringify([incomingSpec, existingSpec]));
+    const storage = await loadAdapter();
+
+    await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Legacy instrument specification conflicts");
+    const checkDb = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("samfxbook-local", 5);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const rows = await new Promise((resolve, reject) => {
+      const request = checkDb.transaction("confirmedInstrumentSpecs").objectStore("confirmedInstrumentSpecs").getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    checkDb.close();
+    expect(rows.map(row => row.key)).toEqual(["GBPUSD::USD"]);
+    expect(rows[0].spec).toEqual(conflicting);
+    expect(legacyStorage.values.has("samfxbook.instrument-specs.idb-migrated.v1")).toBe(false);
+  });
+
   it("keeps corrupt legacy data intact and allows retry after the value is repaired", async () => {
     legacyStorage.values.delete("samfxbook.instrument-specs.idb-migrated.v1");
     const corrupt = "{not-json";
