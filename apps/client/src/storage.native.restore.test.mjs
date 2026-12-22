@@ -115,6 +115,22 @@ describe("native SQLite backup restore transaction", () => {
     expect(raw.prepare("SELECT COUNT(*) AS count FROM confirmed_instrument_specs").get().count).toBe(1);
   });
 
+  it("keeps corrupt legacy data intact and allows retry after the value is repaired", async () => {
+    createHarness();
+    const corrupt = "{not-json";
+    harness.asyncStorage.delete("samfxbook.instrument-specs.sqlite-migrated.v1");
+    harness.asyncStorage.set("samfxbook.instrument-specs.v1", corrupt);
+    const storage = await loadAdapter();
+
+    await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Saved instrument specifications are corrupted");
+    expect(harness.asyncStorage.get("samfxbook.instrument-specs.v1")).toBe(corrupt);
+    expect(harness.asyncStorage.has("samfxbook.instrument-specs.sqlite-migrated.v1")).toBe(false);
+
+    harness.asyncStorage.set("samfxbook.instrument-specs.v1", JSON.stringify([incomingSpec]));
+    expect(await storage.loadInstrumentSpecs()).toEqual([incomingSpec]);
+    expect(harness.asyncStorage.get("samfxbook.instrument-specs.sqlite-migrated.v1")).toBe("1");
+  });
+
   it("rolls back trades, executions, specifications and outbox after a late write failure", async () => {
     const raw = createHarness();
     const storage = await loadAdapter();
