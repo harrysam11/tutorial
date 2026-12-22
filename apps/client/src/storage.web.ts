@@ -27,7 +27,7 @@ async function migrateLegacySpecs(db:IDBDatabase):Promise<void>{
 function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
 function database():Promise<IDBDatabase>{
  if(typeof indexedDB==="undefined")return Promise.reject(new Error("IndexedDB is unavailable in this browser."));
- if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
+ if(!dbPromise)dbPromise=new Promise<IDBDatabase>((resolve,reject)=>{
   const request=indexedDB.open(NAME,VERSION);
   request.onupgradeneeded=()=>{
    const db=request.result;
@@ -44,7 +44,7 @@ function database():Promise<IDBDatabase>{
   dbPromise=undefined;
   throw error;
  });
- return dbPromise;
+ return dbPromise!;
 }
 function done(tx:IDBTransaction){return new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??new Error("Local transaction failed."));tx.onabort=()=>reject(tx.error??new Error("Local transaction rolled back."));});}
 function replaceOutbox(outbox:IDBObjectStore,id:string,event:PendingChange){
