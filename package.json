@@ -6,7 +6,7 @@
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
     "test": "vitest run",
-    "test:client-restore": "vitest run apps/client/src/backup.test.ts apps/client/src/backup-execution-merge.test.ts apps/client/src/backup-trade-merge-plan.test.ts apps/client/src/backup-trade-merge.test.ts apps/client/src/instrument-spec-validation.test.ts",
+    "test:client-restore": "vitest run --config vitest.client-restore.config.ts",
     "typecheck": "tsc --noEmit",
     "test:rust": "cargo test --manifest-path crates/finance-core/Cargo.toml"
   },
