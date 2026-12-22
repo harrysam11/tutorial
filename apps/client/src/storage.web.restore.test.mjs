@@ -77,6 +77,21 @@ describe("web IndexedDB backup restore transaction", () => {
     expect(legacyStorage.values.get("samfxbook.instrument-specs.idb-migrated.v1")).toBe("1");
   });
 
+  it("keeps corrupt legacy data intact and allows retry after the value is repaired", async () => {
+    legacyStorage.values.delete("samfxbook.instrument-specs.idb-migrated.v1");
+    const corrupt = "{not-json";
+    legacyStorage.values.set("samfxbook.instrument-specs.v1", corrupt);
+    const storage = await loadAdapter();
+
+    await expect(storage.loadInstrumentSpecs()).rejects.toThrow("Saved instrument specifications are corrupted");
+    expect(legacyStorage.values.get("samfxbook.instrument-specs.v1")).toBe(corrupt);
+    expect(legacyStorage.values.has("samfxbook.instrument-specs.idb-migrated.v1")).toBe(false);
+
+    legacyStorage.values.set("samfxbook.instrument-specs.v1", JSON.stringify([incomingSpec]));
+    expect(await storage.loadInstrumentSpecs()).toEqual([incomingSpec]);
+    expect(legacyStorage.values.get("samfxbook.instrument-specs.idb-migrated.v1")).toBe("1");
+  });
+
   it("rolls back trades, executions, specifications and outbox after a late write failure", async () => {
     const storage = await loadAdapter();
     await storage.loadTrades(); // Initialize the adapter's actual IndexedDB schema.
