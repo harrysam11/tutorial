@@ -1,3 +1,5 @@
+import type { ConfirmedInstrumentSpec } from "./financial-analytics";
+
 export type Side = "Long" | "Short";
 
 export type TradeImportMetadata = { sourceFormat: "csv" | "tsv" | "semicolon-csv" | "xlsx"; headers: string[]; rawRow: string[]; mapping: Record<string, number | null>; sourceFileName?: string; worksheetName?: string };
@@ -77,7 +79,12 @@ export type PendingChange = {
   createdAt: string;
 };
 
+export type BackupRestoreResult = { newTrades: number; newExecutions: number; identicalExecutions: number; newInstrumentSpecs: number };
+
 export type JournalStorage = {
+  loadInstrumentSpecs(): Promise<ConfirmedInstrumentSpec[]>;
+  saveInstrumentSpec(spec: ConfirmedInstrumentSpec): Promise<ConfirmedInstrumentSpec[]>;
+  restoreBackupData(trades: JournalTrade[], executions: TradeExecution[], specs: ConfirmedInstrumentSpec[]): Promise<BackupRestoreResult>;
   loadTrades(): Promise<JournalTrade[]>;
   loadExecutions(tradeId?: string): Promise<TradeExecution[]>;
   saveExecution(execution: TradeExecution): Promise<void>;

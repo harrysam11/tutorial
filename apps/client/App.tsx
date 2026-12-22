@@ -3,7 +3,7 @@ import {
   Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
 } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { loadTrades, saveTrade, deleteTrade, mergeTrades, loadExecutions, saveExecution, deleteExecution } from "./src/storage";
+import { loadTrades, saveTrade, deleteTrade, loadExecutions, saveExecution, deleteExecution, restoreBackupData } from "./src/storage";
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
@@ -13,9 +13,7 @@ import UniversalImportPanel from "./src/UniversalImportPanel";
 import RiskCenterPanel from "./src/RiskCenterPanel";
 import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
 import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
-import { planBackupExecutionMerge } from "./src/backup-execution-merge";
-import { planBackupTradeMerge } from "./src/backup-trade-merge-plan";
-import { loadInstrumentSpecs, assertInstrumentSpecMerge, mergeInstrumentSpecs } from "./src/instrument-specs";
+import { loadInstrumentSpecs } from "./src/instrument-specs";
 import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
 import ReportExportPanel from "./src/ReportExportPanel";
 
@@ -215,19 +213,11 @@ export default function App() {
     setBackupBusy(true);
     try {
       const restored = await openEncryptedBackup(restoreText, backupPassphrase);
-      // Validate every cross-record collision before the first local write.
-      await assertInstrumentSpecMerge(restored.instrumentSpecs);
-      const [localTrades, localExecutions] = await Promise.all([loadTrades(), loadExecutions()]);
-      const tradePlan = planBackupTradeMerge(localTrades, restored.trades);
-      const executionPlan = planBackupExecutionMerge(
-        localExecutions, restored.executions, tradePlan.availableTradeIds
-      );
-      const count = await mergeTrades(restored.trades);
-      for (const execution of executionPlan.additions) await saveExecution(execution);
-      const specCount = await mergeInstrumentSpecs(restored.instrumentSpecs);
+      // The platform adapter revalidates conflicts and commits trades, executions, specs and outbox events together.
+      const restoredCounts = await restoreBackupData(restored.trades, restored.executions, restored.instrumentSpecs);
       await refreshTrades();
       setRestoreText("");
-      setMessage(`Backup checked. ${count} new trade entr${count === 1 ? "y was" : "ies were"} and ${executionPlan.additions.length} new executions restored (${executionPlan.identical} identical skipped); ${specCount} instrument specifications added.`);
+      setMessage(`Backup restored atomically. ${restoredCounts.newTrades} new trades, ${restoredCounts.newExecutions} new executions (${restoredCounts.identicalExecutions} identical skipped), and ${restoredCounts.newInstrumentSpecs} instrument specifications added.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not restore this backup.");
     } finally {

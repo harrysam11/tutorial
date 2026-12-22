@@ -1,10 +1,18 @@
 import { reviewFieldsFromRemote } from "./trade-review-sync";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { ConfirmedInstrumentSpec } from "./financial-analytics";
+import { instrumentSpecKey, validateInstrumentSpec, validateInstrumentSpecs } from "./instrument-spec-validation";
+import { planBackupTradeMerge } from "./backup-trade-merge-plan";
+import { planBackupExecutionMerge } from "./backup-execution-merge";
+
 import * as SQLite from "expo-sqlite";
 import { randomUUID } from "expo-crypto";
 import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteExecution, RemoteMergeResult, TradeExecution } from "./storage.types";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
 import { mergeBackupTrade } from "./backup-trade-merge";
 const DATABASE_NAME = "samfxbook-local.db";
+const LEGACY_SPECS_KEY = "samfxbook.instrument-specs.v1";
+const SPECS_MIGRATION_KEY = "samfxbook.instrument-specs.sqlite-migrated.v1";
 let databasePromise: ReturnType<typeof SQLite.openDatabaseAsync> | undefined;
 async function database() {
   if (!databasePromise) databasePromise = SQLite.openDatabaseAsync(DATABASE_NAME).then(async db => {
@@ -22,10 +30,24 @@ async function database() {
       CREATE TABLE IF NOT EXISTS sync_outbox (id TEXT PRIMARY KEY NOT NULL, entity_id TEXT NOT NULL, operation TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS sync_outbox_created_at ON sync_outbox(created_at ASC);
       CREATE TABLE IF NOT EXISTS legacy_trade_mappings (trade_id TEXT PRIMARY KEY NOT NULL, workspace_id TEXT NOT NULL, account_id TEXT NOT NULL, instrument_id TEXT NOT NULL, updated_at TEXT NOT NULL, server_version INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS confirmed_instrument_specs (spec_key TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL);
     `);
     const mappingColumns = await db.getAllAsync<{name:string}>("PRAGMA table_info(legacy_trade_mappings)");
     if (!mappingColumns.some(column => column.name === "server_version")) {
       await db.execAsync("ALTER TABLE legacy_trade_mappings ADD COLUMN server_version INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!(await AsyncStorage.getItem(SPECS_MIGRATION_KEY))) {
+      const raw = await AsyncStorage.getItem(LEGACY_SPECS_KEY);
+      let legacy: ConfirmedInstrumentSpec[] = [];
+      if (raw) { try { legacy = validateInstrumentSpecs(JSON.parse(raw)); } catch { throw new Error("Saved instrument specifications are corrupted. They were preserved; repair them before continuing."); } }
+      await db.withTransactionAsync(async () => {
+        for (const spec of legacy) {
+          const key = instrumentSpecKey(spec), row = await db.getFirstAsync<{payload:string}>("SELECT payload FROM confirmed_instrument_specs WHERE spec_key=?", key);
+          if (row && JSON.stringify(validateInstrumentSpec(JSON.parse(row.payload))) !== JSON.stringify(spec)) throw new Error("Legacy instrument specification conflicts with local database data: " + spec.symbol + " / " + spec.accountCurrency + ".");
+          await db.runAsync("INSERT OR IGNORE INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?)", key, JSON.stringify(spec));
+        }
+      });
+      await AsyncStorage.setItem(SPECS_MIGRATION_KEY, "1");
     }
     return db;
   });
@@ -247,4 +269,42 @@ export const mergeRemoteExecutions: JournalStorage["mergeRemoteExecutions"] = as
     }
   });
   return {applied,conflicts};
+};
+
+
+export const loadInstrumentSpecs: JournalStorage["loadInstrumentSpecs"] = async () => {
+ const rows=await (await database()).getAllAsync<{payload:string}>("SELECT payload FROM confirmed_instrument_specs ORDER BY spec_key");
+ return validateInstrumentSpecs(rows.map(row=>JSON.parse(row.payload)));
+};
+export const saveInstrumentSpec: JournalStorage["saveInstrumentSpec"] = async value => {
+ const spec=validateInstrumentSpec(value),key=instrumentSpecKey(spec),db=await database();
+ await db.withTransactionAsync(async()=>{
+  const row=await db.getFirstAsync<{payload:string}>("SELECT payload FROM confirmed_instrument_specs WHERE spec_key=?",key);
+  if(row&&JSON.stringify(validateInstrumentSpec(JSON.parse(row.payload)))!==JSON.stringify(spec))throw new Error("A different confirmed specification already exists for "+spec.symbol+" / "+spec.accountCurrency+".");
+  await db.runAsync("INSERT OR IGNORE INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?)",key,JSON.stringify(spec));
+ });
+ return loadInstrumentSpecs();
+};
+export const restoreBackupData: JournalStorage["restoreBackupData"] = async (incomingTrades,incomingExecutions,incomingSpecs) => {
+ const db=await database(),specs=validateInstrumentSpecs(incomingSpecs);
+ const result={newTrades:0,newExecutions:0,identicalExecutions:0,newInstrumentSpecs:0};
+ await db.withTransactionAsync(async()=>{
+  const localTrades=(await db.getAllAsync<{payload:string}>("SELECT payload FROM journal_trades")).map(r=>JSON.parse(r.payload) as JournalTrade);
+  const localExecutions=(await db.getAllAsync<{payload:string}>("SELECT payload FROM trade_executions")).map(r=>JSON.parse(r.payload) as TradeExecution);
+  const localSpecs=(await db.getAllAsync<{payload:string}>("SELECT payload FROM confirmed_instrument_specs")).map(r=>validateInstrumentSpec(JSON.parse(r.payload)));
+  const tradePlan=planBackupTradeMerge(localTrades,incomingTrades);
+  const executionPlan=planBackupExecutionMerge(localExecutions,incomingExecutions,tradePlan.availableTradeIds);
+  const specMap=new Map(localSpecs.map(s=>[instrumentSpecKey(s),s]));
+  for(const spec of specs){const old=specMap.get(instrumentSpecKey(spec));if(old&&JSON.stringify(old)!==JSON.stringify(spec))throw new Error("Backup contains a different confirmed specification for "+spec.symbol+" / "+spec.accountCurrency+". Resolve that specification before restoring.");}
+  const tradeMap=new Map(localTrades.map(t=>[t.id,t]));
+  for(const incoming of incomingTrades){
+   const old=tradeMap.get(incoming.id);
+   if(old){const merged=mergeBackupTrade(old,incoming);if(!merged)throw new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");if(merged.changed){const payload=JSON.stringify(merged.trade);await db.runAsync("UPDATE journal_trades SET payload=?,sync_state='pending' WHERE id=?",payload,incoming.id);await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",incoming.id);await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),incoming.id,payload,new Date().toISOString());}}
+   else{const local={...incoming,syncState:"pending" as const},payload=JSON.stringify(local);await db.runAsync("INSERT INTO journal_trades(id,payload,created_at,sync_state) VALUES(?,?,?,'pending')",local.id,payload,local.createdAt);await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'trade.upsert',?,?)","outbox-"+randomUUID(),local.id,payload,new Date().toISOString());result.newTrades++;}
+  }
+  for(const execution of executionPlan.additions){const payload=JSON.stringify(execution);await db.runAsync("INSERT INTO trade_executions(id,trade_id,payload,occurred_at) VALUES(?,?,?,?)",execution.id,execution.tradeId,payload,execution.occurredAt);await db.runAsync("DELETE FROM sync_outbox WHERE entity_id=?",execution.id);await db.runAsync("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,'execution.upsert',?,?)","outbox-"+randomUUID(),execution.id,payload,new Date().toISOString());result.newExecutions++;}
+  for(const spec of specs){const key=instrumentSpecKey(spec);if(!specMap.has(key)){await db.runAsync("INSERT INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?)",key,JSON.stringify(spec));result.newInstrumentSpecs++;}}
+  result.identicalExecutions=executionPlan.identical;
+ });
+ return result;
 };

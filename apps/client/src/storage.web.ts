@@ -1,8 +1,29 @@
 import { reviewFieldsFromRemote } from "./trade-review-sync";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { ConfirmedInstrumentSpec } from "./financial-analytics";
+import { instrumentSpecKey, validateInstrumentSpec, validateInstrumentSpecs } from "./instrument-spec-validation";
+import { planBackupTradeMerge } from "./backup-trade-merge-plan";
+import { planBackupExecutionMerge } from "./backup-execution-merge";
+
 import type { JournalStorage, JournalTrade, LegacyTradeMapping, PendingChange, RemoteJournalTrade, RemoteExecution, RemoteMergeResult, TradeExecution } from "./storage.types";
 import { remoteTradeConflictReason } from "./remote-trade-validation";
 import { mergeBackupTrade } from "./backup-trade-merge";
-const NAME="samfxbook-local"; const VERSION=4; let dbPromise:Promise<IDBDatabase>|undefined;
+const NAME="samfxbook-local"; const VERSION=5; let dbPromise:Promise<IDBDatabase>|undefined;
+const LEGACY_SPECS_KEY="samfxbook.instrument-specs.v1"; const SPECS_MIGRATION_KEY="samfxbook.instrument-specs.idb-migrated.v1";
+
+type StoredSpec={key:string;spec:ConfirmedInstrumentSpec};
+async function migrateLegacySpecs(db:IDBDatabase):Promise<void>{
+ if(await AsyncStorage.getItem(SPECS_MIGRATION_KEY))return;
+ const raw=await AsyncStorage.getItem(LEGACY_SPECS_KEY);let legacy:ConfirmedInstrumentSpec[]=[];
+ if(raw){try{legacy=validateInstrumentSpecs(JSON.parse(raw));}catch{throw new Error("Saved instrument specifications are corrupted. They were preserved; repair them before continuing.");}}
+ if(legacy.length){
+  const tx=db.transaction("confirmedInstrumentSpecs","readwrite"),finished=done(tx),store=tx.objectStore("confirmedInstrumentSpecs"),req=store.getAll();let failure:Error|undefined;
+  req.onsuccess=()=>{try{const current=req.result as StoredSpec[],byKey=new Map(current.map(x=>[x.key,x.spec]));for(const spec of legacy){const key=instrumentSpecKey(spec),old=byKey.get(key);if(old&&JSON.stringify(old)!==JSON.stringify(spec))throw new Error("Legacy instrument specification conflicts with local database data: "+spec.symbol+" / "+spec.accountCurrency+".");if(!old)store.add({key,spec} satisfies StoredSpec);}}catch(error){failure=error instanceof Error?error:new Error("Could not migrate saved instrument specifications.");try{tx.abort();}catch{}}};
+  try{await finished;}catch(error){throw failure??error;}
+ }
+ await AsyncStorage.setItem(SPECS_MIGRATION_KEY,"1");
+}
+
 function newOutboxId(){if(typeof crypto==="undefined"||typeof crypto.randomUUID!=="function")throw new Error("Secure random IDs are unavailable in this browser.");return "outbox-"+crypto.randomUUID();}
 function database():Promise<IDBDatabase>{
  if(typeof indexedDB==="undefined")return Promise.reject(new Error("IndexedDB is unavailable in this browser."));
@@ -14,9 +35,10 @@ function database():Promise<IDBDatabase>{
    if(!db.objectStoreNames.contains("executions")){const s=db.createObjectStore("executions",{keyPath:"id"});s.createIndex("tradeId","tradeId");s.createIndex("occurredAt","occurredAt");}
    if(!db.objectStoreNames.contains("trades")){const s=db.createObjectStore("trades",{keyPath:"id"});s.createIndex("createdAt","createdAt");}
    if(!db.objectStoreNames.contains("outbox")){const s=db.createObjectStore("outbox",{keyPath:"id"});s.createIndex("createdAt","createdAt");s.createIndex("entityId","entityId");}
+   if(!db.objectStoreNames.contains("confirmedInstrumentSpecs"))db.createObjectStore("confirmedInstrumentSpecs",{keyPath:"key"});
    else {const s=request.transaction!.objectStore("outbox");if(!s.indexNames.contains("entityId"))s.createIndex("entityId","entityId");}
   };
-  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error??new Error("Unable to open local journal."));request.onblocked=()=>reject(new Error("Close other SamFXBook tabs to upgrade local storage."));
+  request.onsuccess=()=>{const db=request.result;migrateLegacySpecs(db).then(()=>resolve(db),reject);};request.onerror=()=>reject(request.error??new Error("Unable to open local journal."));request.onblocked=()=>reject(new Error("Close other SamFXBook tabs to upgrade local storage."));
  });
  return dbPromise;
 }
@@ -231,4 +253,36 @@ export const mergeRemoteExecutions: JournalStorage["mergeRemoteExecutions"] = as
  }
  await done(tx);
  return {applied,conflicts};
+};
+
+
+export const loadInstrumentSpecs:JournalStorage["loadInstrumentSpecs"]=async()=>{
+ const tx=(await database()).transaction("confirmedInstrumentSpecs","readonly"),req=tx.objectStore("confirmedInstrumentSpecs").getAll();
+ const rows=await new Promise<StoredSpec[]>((resolve,reject)=>{req.onsuccess=()=>resolve(req.result as StoredSpec[]);req.onerror=()=>reject(req.error);});await done(tx);
+ return validateInstrumentSpecs(rows.map(r=>r.spec));
+};
+export const saveInstrumentSpec:JournalStorage["saveInstrumentSpec"]=async value=>{
+ const spec=validateInstrumentSpec(value),key=instrumentSpecKey(spec),db=await database(),tx=db.transaction("confirmedInstrumentSpecs","readwrite"),store=tx.objectStore("confirmedInstrumentSpecs"),req=store.get(key);
+ req.onsuccess=()=>{const old=req.result as StoredSpec|undefined;if(old&&JSON.stringify(old.spec)!==JSON.stringify(spec)){tx.abort();return;}if(!old)store.add({key,spec} satisfies StoredSpec);};
+ try{await done(tx);}catch{throw new Error("A different confirmed specification already exists or the local write failed.");}
+ return loadInstrumentSpecs();
+};
+export const restoreBackupData:JournalStorage["restoreBackupData"]=async(incomingTrades,incomingExecutions,incomingSpecs)=>{
+ const db=await database(),tx=db.transaction(["trades","executions","outbox","confirmedInstrumentSpecs"],"readwrite"),finished=done(tx);
+ const tradeStore=tx.objectStore("trades"),executionStore=tx.objectStore("executions"),outbox=tx.objectStore("outbox"),specStore=tx.objectStore("confirmedInstrumentSpecs");
+ const reqs=[tradeStore.getAll(),executionStore.getAll(),specStore.getAll()];let remaining=reqs.length,failure:Error|undefined;
+ const result={newTrades:0,newExecutions:0,identicalExecutions:0,newInstrumentSpecs:0};
+ const abort=(error:unknown)=>{failure=error instanceof Error?error:new Error("Backup restore failed.");try{tx.abort();}catch{}};
+ const apply=()=>{try{
+  const localTrades=reqs[0]!.result as JournalTrade[],localExecutions=reqs[1]!.result as TradeExecution[],localSpecs=(reqs[2]!.result as StoredSpec[]).map(x=>x.spec),specs=validateInstrumentSpecs(incomingSpecs);
+  const tradePlan=planBackupTradeMerge(localTrades,incomingTrades),executionPlan=planBackupExecutionMerge(localExecutions,incomingExecutions,tradePlan.availableTradeIds),specMap=new Map(localSpecs.map(s=>[instrumentSpecKey(s),s])),tradeMap=new Map(localTrades.map(t=>[t.id,t]));
+  for(const spec of specs){const old=specMap.get(instrumentSpecKey(spec));if(old&&JSON.stringify(old)!==JSON.stringify(spec))throw new Error("Backup contains a different confirmed specification for "+spec.symbol+" / "+spec.accountCurrency+". Resolve that specification before restoring.");}
+  for(const incoming of incomingTrades){const old=tradeMap.get(incoming.id);if(old){const merged=mergeBackupTrade(old,incoming);if(!merged)throw new Error("Backup contains an ID that conflicts with a different local trade. No backup entries were imported.");if(merged.changed){tradeStore.put(merged.trade);replaceOutbox(outbox,incoming.id,{id:newOutboxId(),entityId:incoming.id,operation:"trade.upsert",payload:JSON.stringify(merged.trade),createdAt:new Date().toISOString()});}}else{const local={...incoming,syncState:"pending" as const};tradeStore.add(local);outbox.put({id:newOutboxId(),entityId:local.id,operation:"trade.upsert",payload:JSON.stringify(local),createdAt:new Date().toISOString()} satisfies PendingChange);result.newTrades++;}}
+  for(const execution of executionPlan.additions){executionStore.add(execution);outbox.put({id:newOutboxId(),entityId:execution.id,operation:"execution.upsert",payload:JSON.stringify(execution),createdAt:new Date().toISOString()} satisfies PendingChange);result.newExecutions++;}
+  for(const spec of specs){const key=instrumentSpecKey(spec);if(!specMap.has(key)){specStore.add({key,spec} satisfies StoredSpec);result.newInstrumentSpecs++;}}
+  result.identicalExecutions=executionPlan.identical;
+ }catch(error){abort(error);}};
+ for(const req of reqs){req.onerror=()=>abort(req.error);req.onsuccess=()=>{remaining--;if(remaining===0)apply();};}
+ try{await finished;}catch(error){throw failure??error;}
+ return result;
 };
