@@ -10,6 +10,6 @@
     "typecheck": "tsc --noEmit",
     "test:rust": "cargo test --manifest-path crates/finance-core/Cargo.toml"
   },
-  "devDependencies": {"typescript":"5.9.3","vitest":"5.1.2"},
+  "devDependencies": {"typescript":"5.9.3","vitest":"5.1.2","fake-indexeddb":"6.2.9"},
   "overrides": {"minimatch":"11.0.10","plist":"^5.0.1"}
 }
