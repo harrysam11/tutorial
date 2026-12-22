@@ -7,7 +7,7 @@ vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: async () => harness.db
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: { getItem: async () => null, setItem: async () => undefined }
+  default: { getItem: async key => key === "samfxbook.instrument-specs.sqlite-migrated.v1" ? "1" : null, setItem: async () => undefined }
 }));
 vi.mock("expo-crypto", () => ({
   randomUUID: () => "restore-test-" + harness.nextId++
