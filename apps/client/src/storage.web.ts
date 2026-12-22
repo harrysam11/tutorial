@@ -263,8 +263,8 @@ export const loadInstrumentSpecs:JournalStorage["loadInstrumentSpecs"]=async()=>
 };
 export const saveInstrumentSpec:JournalStorage["saveInstrumentSpec"]=async value=>{
  const spec=validateInstrumentSpec(value),key=instrumentSpecKey(spec),db=await database(),tx=db.transaction("confirmedInstrumentSpecs","readwrite"),store=tx.objectStore("confirmedInstrumentSpecs"),req=store.get(key);
- req.onsuccess=()=>{const old=req.result as StoredSpec|undefined;if(old&&JSON.stringify(old.spec)!==JSON.stringify(spec)){tx.abort();return;}if(!old)store.add({key,spec} satisfies StoredSpec);};
- try{await done(tx);}catch{throw new Error("A different confirmed specification already exists or the local write failed.");}
+ req.onsuccess=()=>{store.put({key,spec} satisfies StoredSpec);};
+ await done(tx);
  return loadInstrumentSpecs();
 };
 export const restoreBackupData:JournalStorage["restoreBackupData"]=async(incomingTrades,incomingExecutions,incomingSpecs)=>{

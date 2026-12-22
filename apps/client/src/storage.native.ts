@@ -280,8 +280,7 @@ export const saveInstrumentSpec: JournalStorage["saveInstrumentSpec"] = async va
  const spec=validateInstrumentSpec(value),key=instrumentSpecKey(spec),db=await database();
  await db.withTransactionAsync(async()=>{
   const row=await db.getFirstAsync<{payload:string}>("SELECT payload FROM confirmed_instrument_specs WHERE spec_key=?",key);
-  if(row&&JSON.stringify(validateInstrumentSpec(JSON.parse(row.payload)))!==JSON.stringify(spec))throw new Error("A different confirmed specification already exists for "+spec.symbol+" / "+spec.accountCurrency+".");
-  await db.runAsync("INSERT OR IGNORE INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?)",key,JSON.stringify(spec));
+  await db.runAsync("INSERT INTO confirmed_instrument_specs(spec_key,payload) VALUES(?,?) ON CONFLICT(spec_key) DO UPDATE SET payload=excluded.payload",key,JSON.stringify(spec));
  });
  return loadInstrumentSpecs();
 };
