@@ -181,6 +181,22 @@ describe("native SQLite backup restore transaction", () => {
     expect(harness.regularCalls).toBe(0);
   });
 
+  it("replaces a stale delete event when restoring an identical existing execution", async () => {
+    const raw = createHarness();
+    const storage = await loadAdapter();
+    await storage.loadTrades();
+    seed(raw);
+    raw.prepare("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,?,?,?)")
+      .run("stale-existing-execution-delete", existingExecution.id, "execution.delete",
+        JSON.stringify({ id: existingExecution.id, tradeId: existingExecution.tradeId }), "2026-12-18T00:00:00.000Z");
+
+    const result = await storage.restoreBackupData([existingTrade], [existingExecution], []);
+
+    expect(result).toEqual({ newTrades: 0, newExecutions: 0, identicalExecutions: 1, newInstrumentSpecs: 0 });
+    expect(raw.prepare("SELECT operation FROM sync_outbox WHERE entity_id=?").all(existingExecution.id))
+      .toEqual([{ operation: "execution.upsert" }]);
+  });
+
   it("commits the complete restore through the exclusive transaction connection", async () => {
     const raw = createHarness();
     const storage = await loadAdapter();
