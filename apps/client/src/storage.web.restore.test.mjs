@@ -172,6 +172,36 @@ describe("web IndexedDB backup restore transaction", () => {
     expect(await snapshot(storage)).toEqual(before);
   });
 
+  it("replaces a stale delete event when restoring an identical existing execution", async () => {
+    const storage = await loadAdapter();
+    await storage.loadTrades();
+    await seed(storage);
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("samfxbook-local", 5);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction("outbox", "readwrite");
+    tx.objectStore("outbox").put({
+      id: "stale-existing-execution-delete", entityId: existingExecution.id,
+      operation: "execution.delete", payload: JSON.stringify({ id: existingExecution.id, tradeId: existingExecution.tradeId }),
+      createdAt: "2026-12-18T00:00:00.000Z"
+    });
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+
+    const result = await storage.restoreBackupData([existingTrade], [existingExecution], []);
+
+    expect(result).toEqual({ newTrades: 0, newExecutions: 0, identicalExecutions: 1, newInstrumentSpecs: 0 });
+    const events = (await storage.getPendingChanges(500)).filter(event => event.entityId === existingExecution.id);
+    expect(events).toHaveLength(1);
+    expect(events[0].operation).toBe("execution.upsert");
+  });
+
   it("commits trades, executions, specifications and outbox together", async () => {
     const storage = await loadAdapter();
     await storage.loadTrades();
