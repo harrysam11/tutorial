@@ -186,6 +186,9 @@ describe("native SQLite backup restore transaction", () => {
     const storage = await loadAdapter();
     await storage.loadTrades();
     seed(raw);
+    raw.prepare("INSERT INTO sync_outbox(id,entity_id,operation,payload,created_at) VALUES(?,?,?,?,?)")
+      .run("stale-execution-delete", incomingExecution.id, "execution.delete",
+        JSON.stringify({ id: incomingExecution.id, tradeId: incomingExecution.tradeId }), "2026-12-18T00:00:00.000Z");
 
     const result = await storage.restoreBackupData([incomingTrade], [incomingExecution], [incomingSpec]);
 
@@ -194,6 +197,8 @@ describe("native SQLite backup restore transaction", () => {
     expect(raw.prepare("SELECT COUNT(*) AS count FROM trade_executions").get().count).toBe(2);
     expect(raw.prepare("SELECT COUNT(*) AS count FROM confirmed_instrument_specs").get().count).toBe(2);
     expect(raw.prepare("SELECT COUNT(*) AS count FROM sync_outbox").get().count).toBe(3);
+    const executionEvents = raw.prepare("SELECT operation FROM sync_outbox WHERE entity_id=?").all(incomingExecution.id);
+    expect(executionEvents).toEqual([{ operation: "execution.upsert" }]);
     expect(harness.exclusiveCalls).toBe(1);
     expect(harness.regularCalls).toBe(0);
   });
