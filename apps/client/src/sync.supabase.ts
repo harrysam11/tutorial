@@ -110,11 +110,15 @@ export function createSupabaseTransport(workspaceId: string): SyncTransport {
         }
         if (result.status === "accepted") {
           acceptedEventIds.push(change.id);
-          await saveLegacyTradeMapping({
+          const nextMapping = {
             ...mapping,
             serverVersion: result.version ?? mapping.serverVersion ?? 0,
             updatedAt: new Date().toISOString()
-          });
+          };
+          await saveLegacyTradeMapping(nextMapping);
+          // Keep the batch-local version current so later queued changes for this
+          // trade use the version acknowledged by the immediately preceding event.
+          mappings.set(change.entityId, nextMapping);
         } else if (result.status === "conflict") {
           conflicts.push({
             eventId: change.id,

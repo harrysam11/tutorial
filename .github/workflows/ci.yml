@@ -57,6 +57,15 @@ jobs:
           version: 3.4.0
       - name: Validate Supabase local config
         run: supabase config validate
+      - name: Isolate disposable database ports for CI
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const path = "supabase/config.jsonc";
+          const config = JSON.parse(fs.readFileSync(path, "utf8"));
+          config.db = { ...(config.db ?? {}), port: 55432, shadow_port: 55430 };
+          fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
+          NODE
       - name: Start disposable local Supabase stack
         run: supabase start
       - name: Rebuild database from committed migrations
