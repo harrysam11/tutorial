@@ -33,7 +33,7 @@ This is a database privilege/RLS configuration check, not an authenticated two-u
 
 CI now starts a fresh local Supabase stack, applies all ten committed migrations, resets the database from those migrations, and runs both `supabase/tests/security_privileges.sql` and `supabase/tests/workspace_isolation_sync.sql`. The workspace fixture creates three Auth user rows, switches to the `authenticated` database role, sets `request.jwt.claim.sub`, and verifies cross-workspace read isolation, viewer write/sync denial, owner sync, creator workspace creation/visibility, event idempotency, stale-version conflicts, and cross-workspace account/instrument rejection. The fixture rolls back all data.
 
-This verifies the database policies and RPC behavior under simulated authenticated PostgreSQL role/claim context. It is not an HTTP-level Supabase Auth sign-in test and does not prove the full client sign-in, sync, reconnect, or conflict-resolution flow against real issued JWTs.
+CI also runs `supabase/tests/auth_http_sync.mjs` against the local Auth and Data APIs. It creates disposable users through the Auth admin endpoint, signs in through the password grant to obtain real locally issued access tokens, and uses those tokens to exercise workspace creation, owner membership, viewer read/write restrictions, cross-workspace isolation, trade sync, idempotent retries, stale-version conflicts, and cross-workspace account/instrument rejection over HTTP. This verifies Auth-issued JWT handling at the API boundary; it is not a real browser or Android app-device E2E test.
 
 ## Known limitations and release gates
 
@@ -41,7 +41,7 @@ This verifies the database policies and RPC behavior under simulated authenticat
 - Browser storage is accessible to same-origin JavaScript; a successful XSS could expose browser-held session material. A strict CSP and an HttpOnly-cookie backend are not currently implemented.
 - Native Supabase session storage currently uses AsyncStorage; it is not a hardware-backed secure credential store.
 - Password recovery, MFA, invitation UX, role-management UX and account deletion flows are not implemented.
-- The disposable SQL integration fixture now verifies two-workspace read isolation, viewer write/sync denial, owner trade sync, idempotency, optimistic version conflicts, and cross-workspace account/instrument rejection. Still required: HTTP-level sign-in with Auth-issued JWTs and app-level tests for execution rows, sync receipts, tombstoned trades, and conflict-resolution flows.
+- The disposable SQL fixture and HTTP Auth test verify two-workspace read isolation, viewer write/sync denial, creator onboarding, owner trade sync, idempotency, optimistic version conflicts, and cross-workspace account/instrument rejection. Still required: app-level browser/Android tests for execution rows, sync receipts, tombstoned trades, offline reconnect, and conflict-resolution flows.
 - Apply the existing privilege-hardening migration to production only after explicit approval, then rerun the SQL assertions and verify 0 anonymous table/sequence grants and 0 anonymous private-helper execution.\n- A clean local Supabase bootstrap and both SQL assertion suites now pass in CI on 2026-12-24. Compare the resulting schema/policies/RPCs against the hosted production catalog before any production migration approval.
 - No production migration was applied as part of this hardening pass. Do not treat a clean advisor report as proof of end-to-end security.
 
