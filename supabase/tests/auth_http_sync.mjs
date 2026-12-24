@@ -189,7 +189,7 @@ const crossWorkspace = await syncEvent(owner, {
     instrument_id: memberInstrument.id
   }
 });
-assert.equal(crossWorkspace.status, 400, "cross-workspace account/instrument reference was not rejected");
+assert.equal(crossWorkspace.status, 409, "cross-workspace account/instrument reference was not rejected");
 assert.equal(crossWorkspace.body?.code, "23503");
 
 const memberWorkspaces = await selectRows(
