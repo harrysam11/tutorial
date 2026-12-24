@@ -70,6 +70,10 @@ jobs:
         run: supabase start
       - name: Rebuild database from committed migrations
         run: supabase db reset
+      - name: Test real Supabase Auth and HTTP workspace sync
+        run: |
+          eval "$(supabase status -o env)"
+          node supabase/tests/auth_http_sync.mjs
       - name: Assert database security privileges
         run: supabase db query --file supabase/tests/security_privileges.sql
       - name: Test authenticated workspace isolation and sync integrity
