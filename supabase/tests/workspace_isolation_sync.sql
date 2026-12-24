@@ -26,7 +26,7 @@ insert into public.instruments(id,workspace_id,symbol,asset_class,quote_currency
 -- User B owns only workspace B: workspace A must be invisible.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000002',true);
-do $block$$
+do $block$
 begin
  if (select count(*) from public.workspaces where id='a2000000-0000-4000-8000-000000000001')<>0 then
   raise exception 'Isolation failure: user B can read workspace A';
@@ -37,11 +37,11 @@ begin
  if (select count(*) from public.trading_accounts where id='a3000000-0000-4000-8000-000000000001')<>0 then
   raise exception 'Isolation failure: user B can read workspace A account';
  end if;
-end $$;
+end $block$;
 
 -- User C is a viewer in workspace A: reads are allowed, writes and sync are denied.
 select set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000003',true);
-do $block$$
+do $block$
 begin
  if (select count(*) from public.instruments where id='a4000000-0000-4000-8000-000000000001')<>1 then
   raise exception 'Role failure: viewer cannot read workspace instrument';
@@ -63,7 +63,7 @@ begin
   raise exception 'Role failure: viewer unexpectedly synced trade';
  exception when insufficient_privilege then null;
  end;
-end $$;
+end $block$;
 
 -- User A can sync within A, cannot reference B's account/instrument, and receives
 -- deterministic idempotent acknowledgements plus optimistic concurrency conflicts.
@@ -144,7 +144,7 @@ begin
  if (select count(*) from public.journal_trades where id='integration-trade-a' and workspace_id='a2000000-0000-4000-8000-000000000001')<>1 then
   raise exception 'Sync failure: expected trade row missing';
  end if;
-end $$;
+end $block$;
 
 reset role;
 rollback;
