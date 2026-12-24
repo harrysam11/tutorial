@@ -72,7 +72,9 @@ jobs:
         run: supabase db reset
       - name: Test real Supabase Auth and HTTP workspace sync
         run: |
+          set -a
           eval "$(supabase status -o env)"
+          set +a
           node supabase/tests/auth_http_sync.mjs
       - name: Assert database security privileges
         run: supabase db query --file supabase/tests/security_privileges.sql
