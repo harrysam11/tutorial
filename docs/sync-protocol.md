@@ -14,7 +14,7 @@ The fourth migration adds nullable numeric `entry_price`, `exit_price`, and `qua
 
 The latest Supabase platform checks completed for security, performance and health. The current informational performance findings are seven foreign keys without covering indexes and seven indexes reported unused. The unused-index findings are expected to be inconclusive while the project tables are empty; do not drop indexes based on this observation alone. Platform checks do not replace authenticated integration tests.
 
-**Migration reproducibility note:** all four versioned migration files are present under `supabase/migrations/`. The first three were reconstructed from the live catalog and the previously retained RPC draft because their original SQL text was not preserved; they are marked in-file as reconstructed, not byte-for-byte originals. The fourth is the applied additive migration. These files reproduce the inspected live schema and policies, but a clean-project bootstrap has not yet been run against a disposable database, so treat that as a remaining release verification.
+**Migration reproducibility note:** all nine versioned migration files are present under `supabase/migrations/`. The first three were reconstructed from the live catalog and the previously retained RPC draft because their original SQL text was not preserved; they are marked in-file as reconstructed, not byte-for-byte originals. The fourth is the applied additive migration; the later migrations add execution sync, deletion/tombstone protections, public API privilege hardening, and trade review metadata sync. CI on 2026-12-24 started a fresh local Supabase stack, applied all nine migrations, reset the database from the committed migration set, and passed both database assertion suites. This proves clean bootstrap in the disposable local environment; it does not prove hosted production parity. The hosted production project still records only its first four migrations, and no production migration was applied.
 
 ## Client flow
 
@@ -78,8 +78,8 @@ Version conflicts are surfaced with the local pending event and a freshly fetche
 
 ## Release verification still required
 
-1. Run the four migrations from an empty disposable Supabase database and compare the resulting schema, constraints, policies and RPC definitions with the live project. Do not replay migrations against the existing production project.
-2. Provision disposable authenticated test users and verify cross-user and cross-workspace read/write denial, membership-role enforcement, event replay/idempotency and version conflicts.
+1. CI now applies all nine migrations to a fresh disposable local Supabase database, runs a reset from the committed migration set, and passes the security-privilege and workspace-isolation/sync SQL assertions. Still compare the resulting schema, constraints, policies and RPC definitions with the hosted production catalog before any production migration approval. Do not replay migrations against the existing production project.
+2. The SQL fixture verifies simulated authenticated-role/JWT-claim isolation, viewer restrictions, owner sync, event replay/idempotency, stale-version conflicts and cross-workspace references. Still exercise real Supabase Auth sign-in with issued JWTs and full client-level authenticated sync.
 3. Run Android SQLite and browser IndexedDB offline/reconnect tests, including interrupted uploads, tombstones, local pending edits and storage reload.
-4. Exercise encrypted backup/restore on both platforms, including wrong passphrase, tampered ciphertext, duplicate IDs and conflicting IDs.
-5. Verify the actual deployed web and Android builds with the configured environment and documented recovery process.
+4. Exercise encrypted backup/restore on actual platforms, including wrong passphrase, tampered ciphertext, duplicate IDs and conflicting IDs.
+5. Verify the actual deployed web and signed Android release builds with the configured environment and documented recovery process.

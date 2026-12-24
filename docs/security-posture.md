@@ -29,14 +29,20 @@ The privilege-hardening migration was applied to SamFXBook-Integration-Test in M
 
 This is a database privilege/RLS configuration check, not an authenticated two-user penetration test. The disposable project has no Auth users, memberships or trade data, so cross-user isolation and real JWT flows remain unverified.
 
+## Automated disposable-database verification (2026-12-24)
+
+CI now starts a fresh local Supabase stack, applies all nine committed migrations, resets the database from those migrations, and runs both `supabase/tests/security_privileges.sql` and `supabase/tests/workspace_isolation_sync.sql`. The workspace fixture creates three Auth user rows, switches to the `authenticated` database role, sets `request.jwt.claim.sub`, and verifies cross-workspace read isolation, viewer write/sync denial, owner sync, event idempotency, stale-version conflicts, and cross-workspace account/instrument rejection. The fixture rolls back all data.
+
+This verifies the database policies and RPC behavior under simulated authenticated PostgreSQL role/claim context. It is not an HTTP-level Supabase Auth sign-in test and does not prove the full client sign-in, sync, reconnect, or conflict-resolution flow against real issued JWTs.
+
 ## Known limitations and release gates
 
 - SQLite/IndexedDB journal data is not encrypted at rest by the application. Device encryption, OS account security and physical-device protection remain important.
 - Browser storage is accessible to same-origin JavaScript; a successful XSS could expose browser-held session material. A strict CSP and an HttpOnly-cookie backend are not currently implemented.
 - Native Supabase session storage currently uses AsyncStorage; it is not a hardware-backed secure credential store.
 - Password recovery, MFA, invitation UX, role-management UX and account deletion flows are not implemented.
-- Authenticated two-user tests must verify that one workspace member cannot read or mutate another workspace's data, including execution rows, sync receipts and tombstoned trades.
-- Apply the existing privilege-hardening migration to production only after explicit approval, then rerun the SQL assertions and verify 0 anonymous table/sequence grants and 0 anonymous private-helper execution.\n- Clean migration bootstrap and the SQL assertion file must be run in a fresh disposable project before production migration approval.
+- The disposable SQL integration fixture now verifies two-workspace read isolation, viewer write/sync denial, owner trade sync, idempotency, optimistic version conflicts, and cross-workspace account/instrument rejection. Still required: HTTP-level sign-in with Auth-issued JWTs and app-level tests for execution rows, sync receipts, tombstoned trades, and conflict-resolution flows.
+- Apply the existing privilege-hardening migration to production only after explicit approval, then rerun the SQL assertions and verify 0 anonymous table/sequence grants and 0 anonymous private-helper execution.\n- A clean local Supabase bootstrap and both SQL assertion suites now pass in CI on 2026-12-24. Compare the resulting schema/policies/RPCs against the hosted production catalog before any production migration approval.
 - No production migration was applied as part of this hardening pass. Do not treat a clean advisor report as proof of end-to-end security.
 
 ## Database assertion
