@@ -31,7 +31,7 @@ This is a database privilege/RLS configuration check, not an authenticated two-u
 
 ## Automated disposable-database verification (2026-12-24)
 
-CI now starts a fresh local Supabase stack, applies all nine committed migrations, resets the database from those migrations, and runs both `supabase/tests/security_privileges.sql` and `supabase/tests/workspace_isolation_sync.sql`. The workspace fixture creates three Auth user rows, switches to the `authenticated` database role, sets `request.jwt.claim.sub`, and verifies cross-workspace read isolation, viewer write/sync denial, owner sync, event idempotency, stale-version conflicts, and cross-workspace account/instrument rejection. The fixture rolls back all data.
+CI now starts a fresh local Supabase stack, applies all ten committed migrations, resets the database from those migrations, and runs both `supabase/tests/security_privileges.sql` and `supabase/tests/workspace_isolation_sync.sql`. The workspace fixture creates three Auth user rows, switches to the `authenticated` database role, sets `request.jwt.claim.sub`, and verifies cross-workspace read isolation, viewer write/sync denial, owner sync, creator workspace creation/visibility, event idempotency, stale-version conflicts, and cross-workspace account/instrument rejection. The fixture rolls back all data.
 
 This verifies the database policies and RPC behavior under simulated authenticated PostgreSQL role/claim context. It is not an HTTP-level Supabase Auth sign-in test and does not prove the full client sign-in, sync, reconnect, or conflict-resolution flow against real issued JWTs.
 
