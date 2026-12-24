@@ -43,3 +43,23 @@ jobs:
         working-directory: apps/client
       - run: npx expo-doctor@1.21.9
         working-directory: apps/client
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - name: Validate Supabase local config
+        run: supabase config validate
+      - name: Start disposable local Supabase stack
+        run: supabase start
+      - name: Rebuild database from committed migrations
+        run: supabase db reset
+      - name: Assert database security privileges
+        run: supabase db query --file supabase/tests/security_privileges.sql
