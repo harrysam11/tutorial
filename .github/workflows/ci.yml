@@ -63,3 +63,5 @@ jobs:
         run: supabase db reset
       - name: Assert database security privileges
         run: supabase db query --file supabase/tests/security_privileges.sql
+      - name: Test authenticated workspace isolation and sync integrity
+        run: supabase db query --file supabase/tests/workspace_isolation_sync.sql
