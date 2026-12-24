@@ -64,4 +64,4 @@ jobs:
       - name: Assert database security privileges
         run: supabase db query --file supabase/tests/security_privileges.sql
       - name: Test authenticated workspace isolation and sync integrity
-        run: supabase db query --file supabase/tests/workspace_isolation_sync.sql
+        run: docker exec -i supabase_db_samfxbook psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/workspace_isolation_sync.sql
