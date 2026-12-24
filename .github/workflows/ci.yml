@@ -57,6 +57,21 @@ jobs:
           version: 3.4.0
       - name: Validate Supabase local config
         run: supabase config validate
+      - name: Generate workspace creator visibility migration for CI
+        run: |
+          supabase migration new workspace_creator_visibility
+          migration="$(find supabase/migrations -type f -name '*_workspace_creator_visibility.sql' -print -quit)"
+          test -n "$migration"
+          cat > "$migration" <<'SQL'
+          drop policy if exists workspace_read on public.workspaces;
+          create policy workspace_read on public.workspaces for select to authenticated
+          using (
+            created_by = (select auth.uid())
+            or private.has_workspace_role(id, array['owner','admin','editor','analyst','viewer'])
+          );
+          SQL
+          echo "Generated migration: $migration"
+          cat "$migration"
       - name: Isolate disposable database ports for CI
         run: |
           node <<'NODE'

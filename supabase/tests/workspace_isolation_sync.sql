@@ -68,7 +68,38 @@ end $$;
 -- User A can sync within A, cannot reference B's account/instrument, and receives
 -- deterministic idempotent acknowledgements plus optimistic concurrency conflicts.
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
-do $$
+-- A user must be able to create and read their own workspace before/while
+-- the initial owner membership is inserted; other users must not see it.
+do $
+declare created_workspace_id uuid;
+begin
+ created_workspace_id := public.create_personal_workspace('Creator visibility regression');
+ if created_workspace_id is null then
+  raise exception 'Workspace creation failure: RPC returned no workspace ID';
+ end if;
+ if (select count(*) from public.workspaces where id=created_workspace_id)<>1 then
+  raise exception 'Workspace creation failure: creator cannot read the new workspace';
+ end if;
+ if not exists (
+  select 1 from public.workspace_members
+  where workspace_id=created_workspace_id
+    and user_id='a1000000-0000-4000-8000-000000000001'
+    and role='owner'
+ ) then
+  raise exception 'Workspace creation failure: owner membership was not created';
+ end if;
+end $;
+
+select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000002',true);
+do $
+begin
+ if (select count(*) from public.workspaces where name='Creator visibility regression')<>0 then
+  raise exception 'Isolation failure: another user can read a creator-only workspace';
+ end if;
+end $;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
+
+do $
 declare first_result jsonb; retry_result jsonb; conflict_result jsonb;
 begin
  first_result:=public.apply_trade_sync_event(jsonb_build_object(
