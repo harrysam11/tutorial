@@ -26,7 +26,7 @@ insert into public.instruments(id,workspace_id,symbol,asset_class,quote_currency
 -- User B owns only workspace B: workspace A must be invisible.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000002',true);
-do $$
+do $block$$
 begin
  if (select count(*) from public.workspaces where id='a2000000-0000-4000-8000-000000000001')<>0 then
   raise exception 'Isolation failure: user B can read workspace A';
@@ -41,7 +41,7 @@ end $$;
 
 -- User C is a viewer in workspace A: reads are allowed, writes and sync are denied.
 select set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000003',true);
-do $$
+do $block$$
 begin
  if (select count(*) from public.instruments where id='a4000000-0000-4000-8000-000000000001')<>1 then
   raise exception 'Role failure: viewer cannot read workspace instrument';
@@ -70,7 +70,7 @@ end $$;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
 -- A user must be able to create and read their own workspace before/while
 -- the initial owner membership is inserted; other users must not see it.
-do $
+do $block$
 declare created_workspace_id uuid;
 begin
  created_workspace_id := public.create_personal_workspace('Creator visibility regression');
@@ -88,18 +88,18 @@ begin
  ) then
   raise exception 'Workspace creation failure: owner membership was not created';
  end if;
-end $;
+end $block$;
 
 select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000002',true);
-do $
+do $block$
 begin
  if (select count(*) from public.workspaces where name='Creator visibility regression')<>0 then
   raise exception 'Isolation failure: another user can read a creator-only workspace';
  end if;
-end $;
+end $block$;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
 
-do $
+do $block$
 declare first_result jsonb; retry_result jsonb; conflict_result jsonb;
 begin
  first_result:=public.apply_trade_sync_event(jsonb_build_object(
