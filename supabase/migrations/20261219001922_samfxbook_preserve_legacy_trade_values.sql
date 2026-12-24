@@ -28,13 +28,16 @@ begin
   if position(old in v)=0 then raise exception 'insert values pattern not found'; end if;
   v := replace(v,old,$q$nullif(v_payload->>'strategy_name',''),nullif(v_payload->>'setup_name',''),nullif(v_payload->>'notes',''),
            (v_payload->>'entry_price')::numeric,nullif(v_payload->>'exit_price','')::numeric,(v_payload->>'quantity')::numeric)$q$);
-  old := $q$notes=nullif(v_payload->>'notes',''),
-             deleted_at=null$q$;
-  if position(old in v)=0 then raise exception 'update pattern not found'; end if;
-  v := replace(v,old,$q$notes=nullif(v_payload->>'notes',''),
+  -- pg_get_functiondef() normalizes whitespace around assignments, so use a
+  -- whitespace-tolerant match rather than depending on source formatting.
+  old := $q$notes\s*=\s*nullif\(v_payload->>'notes',''\),\s*deleted_at\s*=\s*null$q$;
+  v := regexp_replace(v,old,$q$notes=nullif(v_payload->>'notes',''),
              entry_price=(v_payload->>'entry_price')::numeric,
              exit_price=nullif(v_payload->>'exit_price','')::numeric,
              quantity=(v_payload->>'quantity')::numeric,
-             deleted_at=null$q$);
+             deleted_at=null$q$,'i');
+  if v = pg_get_functiondef('public.apply_trade_sync_event(jsonb)'::regprocedure) then
+    raise exception 'update assignment pattern not found';
+  end if;
   execute v;
 end $$;
