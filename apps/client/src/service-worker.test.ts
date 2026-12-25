@@ -15,7 +15,7 @@ describe("offline service worker and deployment headers", () => {
   });
 
   it("excludes Supabase API routes from the app-shell cache", () => {
-    const matcher = /\\/(auth|rest|functions|storage|realtime)\\/v1\\//;
+    const matcher = /\/(auth|rest|functions|storage|realtime)\/v1\//;
     for (const path of ["/auth/v1/token", "/rest/v1/trades", "/functions/v1/sync", "/storage/v1/object", "/realtime/v1/websocket"]) {
       expect(matcher.test(path), path).toBe(true);
     }
