@@ -7,6 +7,7 @@ export default defineConfig({
       "packages/**/*.test.ts",
       "apps/client/src/sync.engine.test.ts",
       "apps/client/src/sync.supabase.test.ts",
+      "apps/client/src/auth-storage.test.ts",
       "apps/client/src/service-worker.test.ts"
     ]
   }
