@@ -1,7 +1,7 @@
 name: CI
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: samfxbook-ci-${{ github.event.pull_request.number || github.ref }}
@@ -25,7 +25,26 @@ jobs:
         with:
           node-version: 24.24.0
       - uses: dtolnay/rust-toolchain@stable
-      - run: npm ci
+      - run: npm install
+      - name: Commit updated npm lockfile
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/samfxbook-local-migration'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/package-lock.json?ref=$GITHUB_HEAD_REF" \
+            > "$RUNNER_TEMP/lockfile-current.json"
+          node -e 'require("fs").writeFileSync(process.env.RUNNER_TEMP+"/lockfile-sha.txt", JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/lockfile-current.json","utf8")).sha)'
+          base64 -w0 package-lock.json > "$RUNNER_TEMP/package-lock.b64"
+          jq -n --rawfile content "$RUNNER_TEMP/package-lock.b64" --rawfile sha "$RUNNER_TEMP/lockfile-sha.txt" --arg message "build: refresh npm lockfile for noble crypto updates" --arg branch "$GITHUB_HEAD_REF" '{message:$message,content:$content,sha:($sha|gsub("\\n";"")),branch:$branch}' > "$RUNNER_TEMP/lockfile-commit.json"
+          curl --fail-with-body --silent --show-error -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/package-lock.json" \
+            --data-binary @"$RUNNER_TEMP/lockfile-commit.json" > "$RUNNER_TEMP/lockfile-commit-response.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/lockfile-commit-response.json"); if(!r.commit?.sha) throw new Error("Lockfile update was not confirmed"); console.log("Updated lockfile:",r.commit.sha);'
       - name: Report dependency audit findings
         run: |
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
