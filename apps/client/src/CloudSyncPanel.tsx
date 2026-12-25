@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { AppState, Platform, Pressable, Text, TextInput, View } from "react-native";
 import type { JournalTrade, LegacyTradeMapping, RemoteJournalTrade } from "./storage.types";
 import { getLegacyTradeMappings, saveLegacyTradeMapping, getPendingChanges, rebasePendingTrade, resolveRemoteTrade } from "./storage";
 import { createSupabaseTransport, pullSupabaseTrades, pullSupabaseExecutions, fetchSupabaseTrade } from "./sync.supabase";
@@ -22,6 +22,7 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
   const [baseCurrency,setBaseCurrency]=useState("");
   const [assetClasses,setAssetClasses]=useState<Record<string,string>>({});
   const [quoteCurrencies,setQuoteCurrencies]=useState<Record<string,string>>({});
+  const syncInFlight = useRef(false);
 
   useEffect(()=>{
     let alive=true;
@@ -103,6 +104,8 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
 
   async function syncNow(){
     if(!workspaceId){setNotice("Sign in and create/select a workspace first.");return;}
+    if(syncInFlight.current)return;
+    syncInFlight.current=true;
     setBusy(true);setNotice("");
     try{
       const result=await syncPendingChanges(
@@ -126,9 +129,38 @@ export default function CloudSyncPanel({ trades, workspaceId, onTradesChanged }:
       setConflicts(versionConflicts);
       setNotice("Checked "+result.examined+" queued events; accepted "+result.acknowledged+"; conflicts/unmapped "+result.conflicts.length+"; pulled/updated "+pulled.applied+"; protected local conflicts "+pulled.conflicts.length+"; executions pulled/updated "+pulledExecutions.applied+"; execution conflicts "+pulledExecutions.conflicts.length+instrumentSummary+". Review version conflicts below.");
     }catch(error){setNotice(error instanceof Error?error.message:"Cloud sync failed. Local entries remain saved.");}
-    finally{setBusy(false);}
+    finally{setBusy(false);syncInFlight.current=false;}
   }
 
+  // Automatically drain the durable local outbox when a signed-in workspace is
+  // available and connectivity returns. Native checks on app resume plus a
+  // low-frequency retry; web also reacts immediately to the browser online event.
+  useEffect(()=>{
+    if(!workspaceId)return;
+    let active=true;
+    const attempt=async()=>{
+      if(!active||syncInFlight.current)return;
+      if(Platform.OS==="web"&&typeof navigator!=="undefined"&&!navigator.onLine)return;
+      if(Platform.OS!=="web"&&AppState.currentState!=="active")return;
+      try{
+        const pending=await getPendingChanges(1);
+        if(active&&pending.length&&!syncInFlight.current)await syncNow();
+      }catch(error){
+        if(active)setNotice(error instanceof Error?error.message:"Automatic cloud sync will retry when the connection is available.");
+      }
+    };
+    const online=()=>{void attempt();};
+    if(Platform.OS==="web"&&typeof window!=="undefined")window.addEventListener("online",online);
+    const appState=Platform.OS==="web"?null:AppState.addEventListener("change",state=>{if(state==="active")void attempt();});
+    void attempt();
+    const retry=setInterval(()=>{void attempt();},30_000);
+    return()=>{
+      active=false;
+      clearInterval(retry);
+      if(Platform.OS==="web"&&typeof window!=="undefined")window.removeEventListener("online",online);
+      appState?.remove();
+    };
+  },[workspaceId]);
 
   async function keepLocalAndRetry(item: typeof conflicts[number]){
     if(!workspaceId)return;
