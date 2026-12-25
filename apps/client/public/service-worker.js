@@ -19,7 +19,7 @@ self.addEventListener("activate", event => {
 
 function isPrivateOrDynamicRequest(request, url) {
   if (request.headers.has("authorization") || request.cache === "no-store") return true;
-  return /\\/(auth|rest|functions|storage|realtime)\\/v1\\//.test(url.pathname)
+  return /\/(auth|rest|functions|storage|realtime)\/v1\//.test(url.pathname)
     || url.pathname.startsWith("/api/");
 }
 
