@@ -38,7 +38,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          jq -n --arg message "build: add reproducible npm dependency lockfile" --arg content "$(base64 -w0 package-lock.json)" --arg branch "$GITHUB_HEAD_REF" '{message:$message,content:$content,branch:$branch}' > "$RUNNER_TEMP/lockfile-commit.json"
+          base64 -w0 package-lock.json > "$RUNNER_TEMP/package-lock.b64"
+          jq -n --rawfile content "$RUNNER_TEMP/package-lock.b64" --arg message "build: add reproducible npm dependency lockfile" --arg branch "$GITHUB_HEAD_REF" '{message:$message,content:$content,branch:$branch}' > "$RUNNER_TEMP/lockfile-commit.json"
           curl --fail-with-body --silent --show-error -X PUT \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
