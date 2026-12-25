@@ -10,7 +10,7 @@ Rust is the canonical financial calculation implementation. The finance-core cra
 
 ## Offline data
 
-Android uses Expo SQLite. Web uses IndexedDB. Both persist journal entries, execution records, a durable outbox and explicit legacy-trade mappings. Additive schema upgrades preserve existing journal and outbox records. The web service worker caches the app shell after the first successful online visit. Exported backups are encrypted; the live local database is not encrypted at rest. See docs/offline-first.md.
+Android uses Expo SQLite and Android Keystore-backed Expo SecureStore for Supabase auth sessions (legacy AsyncStorage sessions migrate after secure write). Web uses IndexedDB and browser localStorage for sessions. Both persist journal entries, execution records, a durable outbox and explicit legacy-trade mappings. Additive schema upgrades preserve existing journal and outbox records. The web service worker caches the app shell after the first successful online visit. Exported backups are encrypted; the live local database is not encrypted at rest. See docs/offline-first.md.
 
 ## Cloud
 

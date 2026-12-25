@@ -9,6 +9,7 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 - Create, edit, delete and list journal trades; count-based journal analytics and review tags.
 - Durable local outbox for upserts and deletion tombstones.
 - Optional Supabase password sign-in, workspace selection/creation, and user-triggered cloud sync.
+- Android Supabase sessions use Android Keystore-backed Expo SecureStore with one-time migration from legacy AsyncStorage; web sessions remain in localStorage.
 - Explicit legacy-trade mapping to workspace, account and instrument; no broker metadata is guessed.
 - Version-aware sync with idempotent events, pull/merge, pending-local protection and explicit conflict resolution.
 - Universal CSV/TSV/XLSX import with custom column mapping, worksheet selection, row preview, duplicate detection, reusable local templates and preserved source metadata.
@@ -22,13 +23,12 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 
 The latest CI run on the current implementation passed the dependency audit (**0 reported npm vulnerabilities**), TypeScript, Vitest, backup/restore validation, Rust tests, Expo web and Android exports, and Expo Doctor (20/20 checks). The disposable Supabase job also passed a clean migration bootstrap, Auth-issued JWT HTTP tests, database privilege assertions, and workspace-isolation/sync integrity tests.
 
-The CI toolchain is patched to Node.js 24.24.0, Expo SDK 58.1.5, Supabase JS 2.121.0, and Supabase CLI 3.8.0. These versions were checked against their published releases. The app is still not certified as a signed Android release or as fully tested on physical Android/browser devices.
+The CI toolchain is patched to Node.js 24.24.0, Expo SDK 58.1.5, Supabase JS 2.121.0, Supabase CLI 3.8.0, @noble/ciphers 2.5.0 and @noble/hashes 2.5.1. A committed npm lockfile is installed with npm ci. These versions were checked against their published releases. The app is still not certified as a signed Android release or as fully tested on physical Android/browser devices.
 
 Before production release:
 - Run browser and physical Android tests for offline/reconnect, interrupted sync, tombstones, execution rows, sync receipts and conflict resolution.
 - Verify backup/restore on real platforms, including wrong passphrase, tampering and ID collisions.
 - Compare the checked-in migration schema/policies with the hosted production catalog. The production privilege-hardening migration remains approval-gated and has not been applied.
-- Add a committed npm lockfile and switch CI to npm ci; until then, transitive dependency resolution is not fully reproducible.
 - Verify production environment configuration and a signed Android build.
 
 A green CI run proves the automated checks above, not production database parity, device-level behavior, or that an already deployed environment has been patched.
@@ -43,7 +43,7 @@ No broker order execution, credential storage, custody, withdrawals or automatic
 From the repository root:
 
 ```sh
-npm install
+npm ci
 npm run typecheck
 npm test
 cargo test --manifest-path crates/finance-core/Cargo.toml

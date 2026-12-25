@@ -31,7 +31,7 @@ This earlier project-level inspection was a privilege/RLS configuration check, n
 
 ## Automated disposable-database verification (2026-12-24)
 
-CI now starts a fresh local Supabase stack, applies all ten committed migrations, resets the database from those migrations, and runs both `supabase/tests/security_privileges.sql` and `supabase/tests/workspace_isolation_sync.sql`. The workspace fixture creates three Auth user rows, switches to the `authenticated` database role, sets `request.jwt.claim.sub`, and verifies cross-workspace read isolation, viewer write/sync denial, owner sync, creator workspace creation/visibility, event idempotency, stale-version conflicts, and cross-workspace account/instrument rejection. The fixture rolls back all data.
+CI now starts a fresh local Supabase stack, applies all ten committed migrations, resets the database from those migrations, and runs both `supabase/tests/security_privileges.sql` and `supabase/tests/workspace_isolation_sync.sql`. The workspace fixture creates Auth user rows, switches to the `authenticated` database role, sets `request.jwt.claim.sub`, and verifies cross-workspace read isolation, viewer write/sync denial, owner sync, creator workspace creation/visibility, event idempotency, stale-version conflicts, and cross-workspace account/instrument rejection. The fixture rolls back all data.
 
 CI also runs `supabase/tests/auth_http_sync.mjs` against the local Auth and Data APIs. It creates disposable users through the Auth admin endpoint, signs in through the password grant to obtain real locally issued access tokens, and uses those tokens to exercise workspace creation, owner membership, viewer read/write restrictions, cross-workspace isolation, trade sync, idempotent retries, stale-version conflicts, and cross-workspace account/instrument rejection over HTTP. This verifies Auth-issued JWT handling at the API boundary; it is not a real browser or Android app-device E2E test.
 
@@ -52,14 +52,14 @@ Run supabase/tests/security_privileges.sql against a disposable/staging project 
 
 - The client SDK declaration is updated to Expo SDK 58 patch `~58.1.5` and Supabase JS `2.121.0`; React Native remains on the SDK 58-compatible `0.88.2` line.
 - CI now uses Node.js `24.24.0`, `actions/checkout@v5`, `actions/setup-node@v5`, and Supabase CLI `3.8.0`. Node.js 24.24.0 is the December 9, 2026 Node security release; Supabase CLI 3.8.0 is the December 22, 2026 stable CLI release.
-- The latest CI run on the updated branch reported **0 npm audit findings** and passed TypeScript, Vitest, backup/restore validation, Rust tests, Expo web/Android exports, Expo Doctor (20/20), fresh local Supabase migration bootstrap, Auth-issued JWT HTTP integration, RLS privilege assertions and workspace-isolation/sync tests.
-- The repository currently has no committed npm lockfile. CI uses `npm install`, so transitive dependency resolution is not reproducible between runs. A committed lockfile plus `npm ci` remains a supply-chain hardening follow-up; do not describe the dependency graph as fully pinned until this is completed.
-- The SheetJS dependency currently uses a direct CDN tarball URL rather than a registry version. Keep this as a documented supply-chain exception until its provenance/integrity and update process are verified.
+- The latest fully green CI run on the patched branch reported **0 npm audit findings** and passed npm ci, TypeScript, Vitest, backup/restore validation, Rust tests, Expo web/Android exports, Expo Doctor (20/20), fresh local Supabase migration bootstrap, Auth-issued JWT HTTP integration, RLS privilege assertions and workspace-isolation/sync tests.
+- A committed npm lockfile now pins the resolved workspace dependency graph; CI installs with `npm ci` and retains read-only repository permissions.
+- The SheetJS dependency still uses a direct CDN tarball URL rather than a registry version. Its resolved integrity is recorded in package-lock.json, but provenance and update policy remain a supply-chain exception to review.
 
 ## Security claims that are not yet justified
 
 - Do not claim the local working database is encrypted at rest: web IndexedDB and Android SQLite remain plaintext at the application layer.
 - Do not claim protection from same-origin XSS: browser-held session material is accessible to same-origin JavaScript and CSP / HttpOnly-cookie session architecture has not been implemented.
-- Do not claim hardware-backed native credential storage: the current native auth session uses AsyncStorage.
+- Android auth sessions use Expo SecureStore backed by Android Keystore APIs. Do not claim every device provides hardware-backed key isolation; that depends on the device's Keystore implementation. Web session storage remains accessible to same-origin JavaScript.
 - Do not claim production database hardening is complete: the production Supabase project still needs the separately approved privilege migration and post-migration assertions.
 - No automated dependency audit can prove that a particular deployed environment is patched. Verify the actual Node runtime, hosted Supabase configuration and signed Android build at release time.
