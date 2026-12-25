@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 
-describe("offline service worker", () => {
+describe("offline service worker and deployment headers", () => {
   const source = readFileSync(new URL("../public/service-worker.js", import.meta.url), "utf8");
+  const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
 
   it("parses as valid JavaScript", () => {
     expect(() => new Script(source, { filename: "service-worker.js" })).not.toThrow();
@@ -20,5 +21,15 @@ describe("offline service worker", () => {
   it("deletes only obsolete SamFXBook caches and preserves other origin caches", () => {
     expect(source).toContain('key.startsWith("samfxbook-") && key !== CACHE_NAME');
     expect(source).not.toContain("keys.filter(key => key !== CACHE_NAME)");
+  });
+
+  it("keeps required security response headers in Vercel configuration", () => {
+    const headers = vercel.headers.find(rule => rule.source === "/(.*)")?.headers ?? [];
+    const values = Object.fromEntries(headers.map(({ key, value }) => [key.toLowerCase(), value]));
+    expect(values["x-content-type-options"]).toBe("nosniff");
+    expect(values["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(values["x-frame-options"]).toBe("DENY");
+    expect(values["permissions-policy"]).toContain("camera=()");
+    expect(values["strict-transport-security"]).toContain("max-age=31536000");
   });
 });
