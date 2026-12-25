@@ -1,4 +1,4 @@
-const CACHE_NAME = "samfxbook-shell-v2";
+const CACHE_NAME = "samfxbook-shell-v3";
 const APP_SHELL = "/";
 
 self.addEventListener("install", event => {
@@ -27,6 +27,13 @@ function isStaticAsset(request) {
   return ["script", "style", "image", "font", "worker"].includes(request.destination);
 }
 
+function cacheSuccessfulResponse(request, response) {
+  if (!response.ok || response.type !== "basic") return Promise.resolve(response);
+  return caches.open(CACHE_NAME)
+    .then(cache => cache.put(request, response.clone()))
+    .then(() => response);
+}
+
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -35,36 +42,19 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin || isPrivateOrDynamicRequest(request, url)) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).then(response => {
-        if (response.ok && response.type === "basic") {
-          const copy = response.clone();
-          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(APP_SHELL, copy)));
-        }
-        return response;
-      }).catch(async () => (await caches.match(request)) || (await caches.match(APP_SHELL)))
-    );
+    const network = fetch(request).then(response => cacheSuccessfulResponse(APP_SHELL, response));
+    event.waitUntil(network.then(() => undefined, () => undefined));
+    event.respondWith(network.catch(async () => (await caches.match(request)) || (await caches.match(APP_SHELL))));
     return;
   }
 
   if (!isStaticAsset(request)) return;
 
-  // Stale-while-revalidate: serve cached assets immediately while refreshing them
-  // in the background, so offline use works without pinning users to stale bundles.
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(request);
-    const network = fetch(request).then(response => {
-      if (response.ok && response.type === "basic") {
-        const copy = response.clone();
-        event.waitUntil(cache.put(request, copy));
-      }
-      return response;
-    });
-    if (cached) {
-      event.waitUntil(network.catch(() => undefined));
-      return cached;
-    }
-    return network;
-  })());
+  // Network-first keeps deployed bundles current; cached assets are the offline fallback.
+  const network = fetch(request).then(response => cacheSuccessfulResponse(request, response));
+  event.waitUntil(network.then(() => undefined, () => undefined));
+  event.respondWith(network.catch(async () => {
+    const cached = await caches.match(request);
+    return cached || Response.error();
+  }));
 });
