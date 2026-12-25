@@ -1,6 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as SecureStore from "expo-secure-store";
-
 type SecureKeyValueStore = {
   isAvailableAsync(): Promise<boolean>;
   getItemAsync(key: string): Promise<string | null>;
@@ -15,9 +12,8 @@ type LegacyKeyValueStore = {
 };
 
 /**
- * Supabase native session storage. SecureStore uses Android Keystore-backed
- * encryption. Existing AsyncStorage sessions are migrated only after the
- * secure write succeeds; if secure storage is unavailable, fail closed.
+ * Migrate legacy sessions only after the secure write succeeds. If secure
+ * storage is unavailable, fail closed rather than falling back to plaintext.
  */
 export function createMigratingSecureStorage(
   secure: SecureKeyValueStore,
@@ -53,12 +49,13 @@ export function createMigratingSecureStorage(
   };
 }
 
-export const nativeAuthStorage = createMigratingSecureStorage(
-  {
-    isAvailableAsync: () => SecureStore.isAvailableAsync(),
-    getItemAsync: key => SecureStore.getItemAsync(key),
-    setItemAsync: (key, value) => SecureStore.setItemAsync(key, value),
-    deleteItemAsync: key => SecureStore.deleteItemAsync(key)
-  },
-  AsyncStorage
-);
+// Metro selects auth-storage.native.ts on Android and auth-storage.web.ts on web.
+// This fallback exists only for TypeScript and unsupported platforms.
+const unsupported = async (): Promise<never> => {
+  throw new Error("Native secure session storage is unavailable on this platform.");
+};
+export const nativeAuthStorage = {
+  getItem: unsupported,
+  setItem: unsupported,
+  removeItem: unsupported
+};

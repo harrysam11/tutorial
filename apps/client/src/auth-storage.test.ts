@@ -1,79 +1,70 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const { secureGet, secureSet, secureDelete, secureAvailable, legacyGet, legacySet, legacyRemove } = vi.hoisted(() => ({
-  secureGet: vi.fn(),
-  secureSet: vi.fn(),
-  secureDelete: vi.fn(),
-  secureAvailable: vi.fn(),
-  legacyGet: vi.fn(),
-  legacySet: vi.fn(),
-  legacyRemove: vi.fn()
-}));
-
-vi.mock("expo-secure-store", () => ({
-  isAvailableAsync: secureAvailable,
-  getItemAsync: secureGet,
-  setItemAsync: secureSet,
-  deleteItemAsync: secureDelete
-}));
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: { getItem: legacyGet, setItem: legacySet, removeItem: legacyRemove }
-}));
-
 import { createMigratingSecureStorage } from "./auth-storage";
 
 describe("native Supabase secure session storage", () => {
+  let secure: {
+    isAvailableAsync: ReturnType<typeof vi.fn>;
+    getItemAsync: ReturnType<typeof vi.fn>;
+    setItemAsync: ReturnType<typeof vi.fn>;
+    deleteItemAsync: ReturnType<typeof vi.fn>;
+  };
+  let legacy: {
+    getItem: ReturnType<typeof vi.fn>;
+    setItem: ReturnType<typeof vi.fn>;
+    removeItem: ReturnType<typeof vi.fn>;
+  };
+
+  const storage = () => createMigratingSecureStorage(secure, legacy);
+
   beforeEach(() => {
-    vi.clearAllMocks();
-    secureAvailable.mockResolvedValue(true);
-    secureGet.mockResolvedValue(null);
-    secureSet.mockResolvedValue(undefined);
-    secureDelete.mockResolvedValue(undefined);
-    legacyGet.mockResolvedValue(null);
-    legacySet.mockResolvedValue(undefined);
-    legacyRemove.mockResolvedValue(undefined);
+    secure = {
+      isAvailableAsync: vi.fn().mockResolvedValue(true),
+      getItemAsync: vi.fn().mockResolvedValue(null),
+      setItemAsync: vi.fn().mockResolvedValue(undefined),
+      deleteItemAsync: vi.fn().mockResolvedValue(undefined)
+    };
+    legacy = {
+      getItem: vi.fn().mockResolvedValue(null),
+      setItem: vi.fn().mockResolvedValue(undefined),
+      removeItem: vi.fn().mockResolvedValue(undefined)
+    };
   });
 
-  const createStorage = () => createMigratingSecureStorage(
-    { isAvailableAsync: secureAvailable, getItemAsync: secureGet, setItemAsync: secureSet, deleteItemAsync: secureDelete },
-    { getItem: legacyGet, setItem: legacySet, removeItem: legacyRemove }
-  );
-
   it("migrates an existing AsyncStorage session only after writing it securely", async () => {
-    legacyGet.mockResolvedValue("legacy-session");
-    await expect(createStorage().getItem("sb-project-auth-token")).resolves.toBe("legacy-session");
-    expect(secureSet).toHaveBeenCalledWith("sb-project-auth-token", "legacy-session");
-    expect(legacyRemove).toHaveBeenCalledWith("sb-project-auth-token");
+    legacy.getItem.mockResolvedValue("legacy-session");
+    await expect(storage().getItem("sb-project-auth-token")).resolves.toBe("legacy-session");
+    expect(secure.setItemAsync).toHaveBeenCalledWith("sb-project-auth-token", "legacy-session");
+    expect(legacy.removeItem).toHaveBeenCalledWith("sb-project-auth-token");
   });
 
   it("prefers the protected value and does not read the legacy store", async () => {
-    secureGet.mockResolvedValue("protected-session");
-    await expect(createStorage().getItem("session")).resolves.toBe("protected-session");
-    expect(legacyGet).not.toHaveBeenCalled();
+    secure.getItemAsync.mockResolvedValue("protected-session");
+    await expect(storage().getItem("session")).resolves.toBe("protected-session");
+    expect(legacy.getItem).not.toHaveBeenCalled();
   });
 
   it("does not delete the legacy session if the secure migration write fails", async () => {
-    legacyGet.mockResolvedValue("legacy-session");
-    secureSet.mockRejectedValue(new Error("keystore write failed"));
-    await expect(createStorage().getItem("session")).rejects.toThrow("keystore write failed");
-    expect(legacyRemove).not.toHaveBeenCalled();
+    legacy.getItem.mockResolvedValue("legacy-session");
+    secure.setItemAsync.mockRejectedValue(new Error("keystore write failed"));
+    await expect(storage().getItem("session")).rejects.toThrow("keystore write failed");
+    expect(legacy.removeItem).not.toHaveBeenCalled();
   });
 
   it("writes protected session data before clearing the legacy copy", async () => {
-    await createStorage().setItem("session", "new-session");
-    expect(secureSet).toHaveBeenCalledWith("session", "new-session");
-    expect(legacyRemove).toHaveBeenCalledWith("session");
+    await storage().setItem("session", "new-session");
+    expect(secure.setItemAsync).toHaveBeenCalledWith("session", "new-session");
+    expect(legacy.removeItem).toHaveBeenCalledWith("session");
   });
 
   it("removes both protected and legacy session data on sign-out", async () => {
-    await createStorage().removeItem("session");
-    expect(secureDelete).toHaveBeenCalledWith("session");
-    expect(legacyRemove).toHaveBeenCalledWith("session");
+    await storage().removeItem("session");
+    expect(secure.deleteItemAsync).toHaveBeenCalledWith("session");
+    expect(legacy.removeItem).toHaveBeenCalledWith("session");
   });
 
   it("fails closed rather than falling back to plaintext storage", async () => {
-    secureAvailable.mockResolvedValue(false);
-    await expect(createStorage().getItem("session")).rejects.toThrow("Secure device storage is unavailable");
-    expect(legacyGet).not.toHaveBeenCalled();
+    secure.isAvailableAsync.mockResolvedValue(false);
+    await expect(storage().getItem("session")).rejects.toThrow("Secure device storage is unavailable");
+    expect(legacy.getItem).not.toHaveBeenCalled();
   });
 });
