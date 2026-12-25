@@ -20,15 +20,18 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 
 ## Verification status
 
-CI enforces a clean npm dependency audit (low severity and above), TypeScript, Vitest and Rust tests, and exports both web and Android JavaScript bundles. Expo Doctor is pinned to a specific version. A green CI run verifies these automated checks; it does not prove a signed native Android APK, device behavior, production authentication isolation, or end-to-end sync against real accounts.
+The latest CI run on the current implementation passed the dependency audit (**0 reported npm vulnerabilities**), TypeScript, Vitest, backup/restore validation, Rust tests, Expo web and Android exports, and Expo Doctor (20/20 checks). The disposable Supabase job also passed a clean migration bootstrap, Auth-issued JWT HTTP tests, database privilege assertions, and workspace-isolation/sync integrity tests.
 
-Production Supabase still needs the existing anonymous-privilege hardening migration applied after approval: read-only inspection found RLS enabled on all 10 public tables, but 9 still grant table privileges to `anon`, and two private trigger helpers remain executable by `anon`. No production change has been made. See [security posture](docs/security-posture.md).\n\nThe current PR still requires:
-- A disposable clean Supabase project test of the reconstructed migrations and schema/policy parity.
-- Authenticated two-user/two-workspace isolation, role enforcement, idempotency and version-conflict integration tests.
-- Android and browser testing of offline recovery, interrupted sync, deletion tombstones and storage upgrades.
-- Backup/restore testing on both platforms, including wrong passphrase, tampering and ID collisions.
-- Production configuration, signed Android build and recovery verification.
+The CI toolchain is patched to Node.js 24.24.0, Expo SDK 58.1.5, Supabase JS 2.121.0, and Supabase CLI 3.8.0. These versions were checked against their published releases. The app is still not certified as a signed Android release or as fully tested on physical Android/browser devices.
 
+Before production release:
+- Run browser and physical Android tests for offline/reconnect, interrupted sync, tombstones, execution rows, sync receipts and conflict resolution.
+- Verify backup/restore on real platforms, including wrong passphrase, tampering and ID collisions.
+- Compare the checked-in migration schema/policies with the hosted production catalog. The production privilege-hardening migration remains approval-gated and has not been applied.
+- Add a committed npm lockfile and switch CI to npm ci; until then, transitive dependency resolution is not fully reproducible.
+- Verify production environment configuration and a signed Android build.
+
+A green CI run proves the automated checks above, not production database parity, device-level behavior, or that an already deployed environment has been patched.
 ## Financial-data boundaries
 
 Count-based win/loss analytics are available. Malformed closed rows are flagged for review and excluded from win-rate outcomes. Gross monetary P&L requires user-confirmed instrument multipliers and quote-to-account FX rates. When opening and closing execution fills are present and quantity-balanced, realized gross P&L is matched FIFO; otherwise a closed trade with no execution rows uses its trade-header entry, exit and quantity. Incomplete execution histories and adjustment rows are excluded. Fees are captured and summarized by currency but are not deducted; swaps, funding and historical FX rates are not included. No contract specifications or FX rates are inferred.

@@ -27,7 +27,7 @@ The privilege-hardening migration was applied to SamFXBook-Integration-Test in M
 - Private trigger helpers not executable by authenticated; private.has_workspace_role remains executable by authenticated for RLS evaluation.
 - Supabase security issue checks returned no findings and the security advisor returned no lints.
 
-This is a database privilege/RLS configuration check, not an authenticated two-user penetration test. The disposable project has no Auth users, memberships or trade data, so cross-user isolation and real JWT flows remain unverified.
+This earlier project-level inspection was a privilege/RLS configuration check, not an authenticated two-user test. Subsequent CI now performs the missing local Auth-issued JWT and two-workspace integration checks described below; neither test establishes hosted production parity or replaces device-level E2E testing.
 
 ## Automated disposable-database verification (2026-12-24)
 
@@ -51,9 +51,9 @@ Run supabase/tests/security_privileges.sql against a disposable/staging project 
 ## Dependency and CI patch status (2026-12-25)
 
 - The client SDK declaration is updated to Expo SDK 58 patch `~58.1.5` and Supabase JS `2.121.0`; React Native remains on the SDK 58-compatible `0.88.2` line.
-- CI now uses Node.js `24.24.0` and the Node 24-compatible `actions/checkout@v5` / `actions/setup-node@v5` runtimes. Node.js 24.24.0 includes the December 9, 2026 Node security release fixes.
-- The latest verified CI run before these patch updates reported **0 npm audit findings** and passed typecheck, all 51 Vitest tests, restore validation, Rust tests, Expo web/Android exports, Expo Doctor, fresh local Supabase migration bootstrap, Auth HTTP integration, RLS privilege assertions and workspace-isolation tests. The updated dependency/runtime changes must pass a fresh CI run before they are considered verified.
-- The repository currently has no committed npm lockfile. CI uses `npm install`, so transitive dependency resolution is not reproducible between runs. A committed lockfile plus `npm ci` is a required supply-chain hardening follow-up; do not describe the dependency graph as fully pinned until this is completed.
+- CI now uses Node.js `24.24.0`, `actions/checkout@v5`, `actions/setup-node@v5`, and Supabase CLI `3.8.0`. Node.js 24.24.0 is the December 9, 2026 Node security release; Supabase CLI 3.8.0 is the December 22, 2026 stable CLI release.
+- The latest CI run on the updated branch reported **0 npm audit findings** and passed TypeScript, Vitest, backup/restore validation, Rust tests, Expo web/Android exports, Expo Doctor (20/20), fresh local Supabase migration bootstrap, Auth-issued JWT HTTP integration, RLS privilege assertions and workspace-isolation/sync tests.
+- The repository currently has no committed npm lockfile. CI uses `npm install`, so transitive dependency resolution is not reproducible between runs. A committed lockfile plus `npm ci` remains a supply-chain hardening follow-up; do not describe the dependency graph as fully pinned until this is completed.
 - The SheetJS dependency currently uses a direct CDN tarball URL rather than a registry version. Keep this as a documented supply-chain exception until its provenance/integrity and update process are verified.
 
 ## Security claims that are not yet justified
