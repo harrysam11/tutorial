@@ -28,6 +28,10 @@ Web must be opened online once to install the service worker. Private browsing, 
 
 The encrypted backup protects exported backup content. The current SQLite and IndexedDB working databases are not separately encrypted at rest by this implementation; they rely on operating-system/browser profile protections. Use a device screen lock, do not use shared browser profiles, and keep encrypted backups. Database-level encryption and key lifecycle are a separate hardening task before storing highly sensitive financial records on shared or unmanaged devices.
 
+## Automated offline adapter coverage
+
+The client restore test suite also exercises the web IndexedDB and native SQLite storage adapters across module restarts: local trade edits and execution rows remain available, repeated trade edits collapse to the latest queued upsert, network failures leave outbox events untouched, acknowledged events are removed, and parent deletion preserves a tombstone while removing local child executions. These tests use fake-indexeddb and an in-memory SQLite database in CI; they validate adapter persistence/queue semantics, not browser storage eviction, a physical Android device, or actual radio/network transitions.
+
 ## Release tests still needed
 
 The automated suite covers deterministic logic but does not replace platform-level testing. Before calling the app release-ready, verify offline creation/edit/delete and reconnect on Android SQLite and browser IndexedDB; interrupted/retried sync and tombstone handling; authenticated cross-user/workspace isolation; and encrypted backup/restore including wrong passphrase, tampering and ID collisions.
