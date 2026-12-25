@@ -1,7 +1,7 @@
 name: CI
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: samfxbook-ci-${{ github.event.pull_request.number || github.ref }}
@@ -33,6 +33,19 @@ jobs:
           path: package-lock.json
           if-no-files-found: error
           retention-days: 1
+      - name: Commit generated npm lockfile once
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/samfxbook-local-migration'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -n --arg message "build: add reproducible npm dependency lockfile" --arg content "$(base64 -w0 package-lock.json)" --arg branch "$GITHUB_HEAD_REF" '{message:$message,content:$content,branch:$branch}' > "$RUNNER_TEMP/lockfile-commit.json"
+          curl --fail-with-body --silent --show-error -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/package-lock.json" \
+            --data-binary @"$RUNNER_TEMP/lockfile-commit.json" > "$RUNNER_TEMP/lockfile-commit-response.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/lockfile-commit-response.json"); if(!r.commit?.sha) throw new Error("Lockfile commit was not confirmed"); console.log("Committed lockfile:",r.commit.sha);'
       - name: Report dependency audit findings
         run: |
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
