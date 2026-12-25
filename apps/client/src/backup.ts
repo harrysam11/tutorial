@@ -1,7 +1,7 @@
-import { gcm } from "@noble/ciphers/aes";
-import { pbkdf2 } from "@noble/hashes/pbkdf2";
-import { sha256 } from "@noble/hashes/sha2";
-import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils";
+import { gcm } from "@noble/ciphers/aes.js";
+import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { getRandomBytesAsync } from "expo-crypto";
 import type { JournalTrade, Side, TradeExecution } from "./storage.types";
 import { validateTradeExecution } from "./execution-ledger";
