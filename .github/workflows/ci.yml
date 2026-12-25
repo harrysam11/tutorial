@@ -54,7 +54,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: 3.4.0
+          version: 3.8.0
       - name: Validate Supabase local config
         run: supabase config validate
       - name: Isolate disposable database ports for CI
