@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: 22.24.0
+          node-version: 24.24.0
       - uses: dtolnay/rust-toolchain@stable
       - run: npm install
       - name: Report dependency audit findings
