@@ -48,3 +48,18 @@ CI also runs `supabase/tests/auth_http_sync.mjs` against the local Auth and Data
 ## Database assertion
 
 Run supabase/tests/security_privileges.sql against a disposable/staging project after applying migrations. It raises an exception if anonymous access grants or RLS configuration drift from the expected posture.
+## Dependency and CI patch status (2026-12-25)
+
+- The client SDK declaration is updated to Expo SDK 58 patch `~58.1.5` and Supabase JS `2.121.0`; React Native remains on the SDK 58-compatible `0.88.2` line.
+- CI now uses Node.js `24.24.0` and the Node 24-compatible `actions/checkout@v5` / `actions/setup-node@v5` runtimes. Node.js 24.24.0 includes the December 9, 2026 Node security release fixes.
+- The latest verified CI run before these patch updates reported **0 npm audit findings** and passed typecheck, all 51 Vitest tests, restore validation, Rust tests, Expo web/Android exports, Expo Doctor, fresh local Supabase migration bootstrap, Auth HTTP integration, RLS privilege assertions and workspace-isolation tests. The updated dependency/runtime changes must pass a fresh CI run before they are considered verified.
+- The repository currently has no committed npm lockfile. CI uses `npm install`, so transitive dependency resolution is not reproducible between runs. A committed lockfile plus `npm ci` is a required supply-chain hardening follow-up; do not describe the dependency graph as fully pinned until this is completed.
+- The SheetJS dependency currently uses a direct CDN tarball URL rather than a registry version. Keep this as a documented supply-chain exception until its provenance/integrity and update process are verified.
+
+## Security claims that are not yet justified
+
+- Do not claim the local working database is encrypted at rest: web IndexedDB and Android SQLite remain plaintext at the application layer.
+- Do not claim protection from same-origin XSS: browser-held session material is accessible to same-origin JavaScript and CSP / HttpOnly-cookie session architecture has not been implemented.
+- Do not claim hardware-backed native credential storage: the current native auth session uses AsyncStorage.
+- Do not claim production database hardening is complete: the production Supabase project still needs the separately approved privilege migration and post-migration assertions.
+- No automated dependency audit can prove that a particular deployed environment is patched. Verify the actual Node runtime, hosted Supabase configuration and signed Android build at release time.
