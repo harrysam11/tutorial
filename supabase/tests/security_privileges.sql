@@ -63,5 +63,38 @@ begin
   ) then
     raise exception 'Security check failed: instruments UPDATE policy must have USING and WITH CHECK';
   end if;
+
+  if not exists (
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname='telegram_connections' and c.relrowsecurity
+  ) then
+    raise exception 'Security check failed: Telegram credential metadata table must have RLS enabled';
+  end if;
+  if has_table_privilege('authenticated','public.telegram_connections','select')
+     or has_table_privilege('authenticated','public.telegram_connections','insert')
+     or has_table_privilege('authenticated','public.telegram_connections','update')
+     or has_table_privilege('authenticated','public.telegram_connections','delete')
+     or has_table_privilege('anon','public.telegram_connections','select') then
+    raise exception 'Security check failed: client roles must not access Telegram credential metadata';
+  end if;
+  if not has_table_privilege('service_role','public.telegram_connections','select')
+     or not has_table_privilege('service_role','public.telegram_connections','insert')
+     or not has_table_privilege('service_role','public.telegram_connections','update')
+     or not has_table_privilege('service_role','public.telegram_connections','delete') then
+    raise exception 'Security check failed: service role requires server-only Telegram metadata access';
+  end if;
+  if has_function_privilege('authenticated','public.get_telegram_connection(uuid,uuid)','execute')
+     or has_function_privilege('anon','public.get_telegram_connection(uuid,uuid)','execute')
+     or has_function_privilege('authenticated','public.save_telegram_connection(uuid,uuid,text,text)','execute')
+     or has_function_privilege('anon','public.save_telegram_connection(uuid,uuid,text,text)','execute')
+     or has_function_privilege('authenticated','public.delete_telegram_connection(uuid,uuid)','execute')
+     or has_function_privilege('anon','public.delete_telegram_connection(uuid,uuid)','execute') then
+    raise exception 'Security check failed: client roles must not execute Telegram Vault RPCs';
+  end if;
+  if not has_function_privilege('service_role','public.get_telegram_connection(uuid,uuid)','execute')
+     or not has_function_privilege('service_role','public.save_telegram_connection(uuid,uuid,text,text)','execute')
+     or not has_function_privilege('service_role','public.delete_telegram_connection(uuid,uuid)','execute') then
+    raise exception 'Security check failed: service role must execute Telegram Vault RPCs';
+  end if;
 end;
-$$;
+$;
