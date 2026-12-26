@@ -125,16 +125,16 @@ export async function beginTotpEnrollment(): Promise<{ id: string; secret: strin
   return { id: data.id, secret: data.totp.secret, uri: data.totp.uri, qrCode: data.totp.qr_code };
 }
 export async function verifyTotpEnrollment(factorId: string, code: string): Promise<void> {
-  const clean = code.replace(/\\s/g, "");
-  if (!/^\\d{6}$/.test(clean)) throw new Error("Enter the six-digit code from your authenticator app.");
+  const clean = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(clean)) throw new Error("Enter the six-digit code from your authenticator app.");
   const { data: challenge, error: challengeError } = await getSupabase().auth.mfa.challenge({ factorId });
   if (challengeError) throw new Error(challengeError.message);
   const { error } = await getSupabase().auth.mfa.verify({ factorId, challengeId: challenge.id, code: clean });
   if (error) throw new Error(error.message);
 }
 export async function verifyTotpChallenge(factorId: string, challengeId: string, code: string): Promise<void> {
-  const clean = code.replace(/\\s/g, "");
-  if (!/^\\d{6}$/.test(clean)) throw new Error("Enter the six-digit code from your authenticator app.");
+  const clean = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(clean)) throw new Error("Enter the six-digit code from your authenticator app.");
   const { error } = await getSupabase().auth.mfa.verify({ factorId, challengeId, code: clean });
   if (error) throw new Error(error.message);
 }
