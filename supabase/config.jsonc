@@ -1,4 +1,11 @@
 {
   "$schema": "https://supabase.com/schemas/config/v1.json",
-  "project_id": "samfxbook"
+  "project_id": "samfxbook",
+  "functions": {
+    "account-admin": { "verify_jwt": false },
+    "workspace-admin": { "verify_jwt": false },
+    "economic-calendar": { "verify_jwt": false },
+    "telegram-notify": { "verify_jwt": false },
+    "ai-coach": { "verify_jwt": false }
+  }
 }
