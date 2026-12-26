@@ -67,7 +67,7 @@ export async function signInWithPassword(email: string, password: string): Promi
 
 export async function requestPasswordReset(email: string): Promise<void> {
   const normalizedEmail = email.trim().toLowerCase();
-  if (!normalizedEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     throw new Error("Enter a valid email address.");
   }
   const { error } = await getSupabase().auth.resetPasswordForEmail(normalizedEmail);
