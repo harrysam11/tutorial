@@ -2,6 +2,8 @@
 -- Users without a verified factor may use aal1 or aal2. Once a factor is
 -- verified, every authenticated Data API operation requires an aal2 JWT.
 -- Restrictive policies compose with the existing workspace/role policies.
+-- Only expose the three non-secret columns used by the policy; never grant access to TOTP secrets.
+grant select (id, user_id, status) on table auth.mfa_factors to authenticated;
 DO $$
 DECLARE
   target_table text;
