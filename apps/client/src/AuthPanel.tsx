@@ -39,6 +39,9 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
   const [newPassword,setNewPassword]=useState("");
   const [changePasswordMode,setChangePasswordMode]=useState(false);
   const [workspaceName,setWorkspaceName]=useState("My Workspace");
+  const [deleteAccountMode,setDeleteAccountMode]=useState(false);
+  const [deleteAccountEmail,setDeleteAccountEmail]=useState("");
+  const [deleteAccountConfirmation,setDeleteAccountConfirmation]=useState("");
   const [workspaces,setWorkspaces]=useState<WorkspaceOption[]>([]);
   const [workspaceId,setWorkspaceId]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
@@ -92,6 +95,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
     setSession(value);
     if (!value) {
       mfaGateRef.current = null;
+      setDeleteAccountMode(false); setDeleteAccountEmail(""); setDeleteAccountConfirmation("");
       setMfaRequired(false); setMfaFactorId(""); setMfaChallengeId("");
       setMfaEnrollId(""); setMfaEnrollSecret(""); setMfaEnrollUri(""); setMfaFactors([]);
       setWorkspaces([]); setWorkspaceId(null); onWorkspaceReady?.(null);
@@ -217,6 +221,43 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
       })} style={{backgroundColor:"#23476a",padding:12,borderRadius:9,alignItems:"center",marginTop:9,opacity:busy||!workspaceName.trim()?0.55:1}}>
         <Text style={{color:"#e5f3ff",fontWeight:"800",fontSize:12}}>{busy?"Please wait…":"Create another workspace"}</Text>
       </Pressable>
+      <View style={{borderTopWidth:1,borderTopColor:"#26384e",marginTop:14,paddingTop:12}}>
+        <Text style={{color:"#efaaaa",fontSize:11,fontWeight:"800"}}>Delete cloud account</Text>
+        <Text style={{color:"#9aacc1",fontSize:10,lineHeight:15,marginTop:5}}>
+          This permanently removes your Supabase account and workspace memberships. Transfer every workspace you own first. Your local journal and encrypted backups on this device are not deleted.
+        </Text>
+        {!deleteAccountMode ? <Pressable disabled={busy} onPress={()=>{setDeleteAccountEmail(session.user.email??"");setDeleteAccountConfirmation("");setDeleteAccountMode(true);}}
+          style={{borderWidth:1,borderColor:"#8b4852",padding:10,borderRadius:9,alignItems:"center",marginTop:9}}>
+          <Text style={{color:"#efaaaa",fontSize:11,fontWeight:"800"}}>Continue to account deletion</Text>
+        </Pressable> : <>
+          <TextInput value={deleteAccountEmail} onChangeText={setDeleteAccountEmail} autoCapitalize="none" keyboardType="email-address"
+            placeholder={session.user.email??"Account email"} placeholderTextColor="#7f8a9b"
+            style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#8b4852",borderRadius:9,padding:10,marginTop:9}}/>
+          <TextInput value={deleteAccountConfirmation} onChangeText={setDeleteAccountConfirmation} autoCapitalize="characters"
+            placeholder="Type DELETE to confirm" placeholderTextColor="#7f8a9b"
+            style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#8b4852",borderRadius:9,padding:10,marginTop:7}}/>
+          <Pressable disabled={busy || !session.user.email || deleteAccountEmail.trim().toLowerCase()!==session.user.email.toLowerCase() || deleteAccountConfirmation!=="DELETE"}
+            onPress={()=>run(async()=>{
+              const {data,error}=await getSupabase().functions.invoke("account-admin",{body:{action:"delete-account",email:deleteAccountEmail,confirmation:deleteAccountConfirmation}});
+              if(error){
+                const response=(error as unknown as {context?:Response}).context;
+                if(response){const payload=await response.json().catch(()=>null);throw new Error(payload?.error??error.message);}
+                throw new Error(error.message);
+              }
+              if(data?.deleted!==true)throw new Error(String(data?.error??"Account deletion was not confirmed by the server."));
+              await getSupabase().auth.signOut({scope:"local"}).catch(()=>undefined);
+              await applySession(null);
+              setDeleteAccountMode(false);setDeleteAccountEmail("");setDeleteAccountConfirmation("");
+              setNotice("Cloud account deleted. Your local journal remains on this device.");
+            })}
+            style={{backgroundColor:"#7a3442",padding:11,borderRadius:9,alignItems:"center",marginTop:9,opacity:busy||!session.user.email||deleteAccountEmail.trim().toLowerCase()!==session.user.email.toLowerCase()||deleteAccountConfirmation!=="DELETE"?0.5:1}}>
+            <Text style={{color:"#fff",fontSize:11,fontWeight:"800"}}>{busy?"Deleting…":"Permanently delete cloud account"}</Text>
+          </Pressable>
+          <Pressable disabled={busy} onPress={()=>{setDeleteAccountMode(false);setDeleteAccountEmail("");setDeleteAccountConfirmation("");}} style={{padding:8,alignItems:"center"}}>
+            <Text style={{color:"#9fc9e9",fontSize:10}}>Cancel</Text>
+          </Pressable>
+        </>}
+      </View>
       <Pressable disabled={busy} onPress={()=>run(async()=>{await signOut();setSession(null);setWorkspaces([]);setWorkspaceId(null);onWorkspaceReady?.(null);})} style={{padding:10,alignItems:"center",marginTop:4}}><Text style={{color:"#efaaaa",fontSize:11,fontWeight:"700"}}>Sign out</Text></Pressable>
     </> : <>
       <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" placeholder="Email address" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:11,marginTop:12}}/>

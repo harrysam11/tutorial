@@ -39,7 +39,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       if (error) throw error;
       const members = await Promise.all((rows ?? []).map(async row => {
         const { data } = await admin.auth.admin.getUserById(row.user_id);
-        return { user_id: row.user_id, role: row.role, created_at: row.created_at, email: data.user?.email ?? null };
+        return { user_id: row.user_id, role: row.role, created_at: row.created_at, email: data.user?.email ?? null, email_confirmed: Boolean(data.user?.email_confirmed_at) };
       }));
       return json(200, { actor_role: actor.role, members });
     }
@@ -78,6 +78,21 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     if (target.role === "owner") return json(403, { error: "The workspace owner cannot be changed or removed." });
     if (!isOwner && target.role === "admin") return json(403, { error: "Only an owner can manage another admin." });
     if (targetUserId === userId) return json(403, { error: "You cannot remove or change your own workspace role." });
+
+    if (action === "transfer-ownership") {
+      if (!isOwner) return json(403, { error: "Only the current workspace owner can transfer ownership." });
+      const { data: targetUser } = await admin.auth.admin.getUserById(targetUserId);
+      if (!targetUser.user?.email_confirmed_at) return json(409, { error: "Ownership can only be transferred to a member with a confirmed email address." });
+      const { error } = await ctx.supabase.rpc("transfer_workspace_ownership", {
+        target_workspace: workspaceId,
+        new_owner_user: targetUserId,
+      });
+      if (error) {
+        const status = error.code === "42501" ? 403 : 409;
+        return json(status, { error: error.message.includes("second-factor") ? "Complete authenticator verification before transferring ownership." : "Ownership transfer was not completed. Refresh the workspace and try again." });
+      }
+      return json(200, { transferred: true, new_owner_user_id: targetUserId });
+    }
 
     if (action === "set-role") {
       const role = body.role as MemberRole;

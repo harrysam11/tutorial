@@ -3,7 +3,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { currentSession, getSupabase } from "./supabase";
 
 type Role = "owner" | "admin" | "editor" | "analyst" | "viewer";
-type Member = { user_id: string; role: Role; email: string | null; created_at: string };
+type Member = { user_id: string; role: Role; email: string | null; email_confirmed: boolean; created_at: string };
 const assignable: Role[] = ["admin", "editor", "analyst", "viewer"];
 
 async function callWorkspaceAdmin(body: Record<string, unknown>) {
@@ -21,6 +21,7 @@ export default function WorkspaceMembersPanel({ workspaceId }: { workspaceId: st
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const [transferId, setTransferId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!workspaceId) { setActorRole(null); setMembers([]); return; }
@@ -107,6 +108,22 @@ export default function WorkspaceMembersPanel({ workspaceId }: { workspaceId: st
               <Text style={{ color: "#efaaaa", fontSize: 9 }}>Remove</Text>
             </Pressable> : null}
           </View>
+          {actorRole === "owner" && member.email_confirmed ? <Pressable disabled={busy} onPress={() => setTransferId(transferId === member.user_id ? null : member.user_id)}
+            style={{ alignSelf: "flex-start", backgroundColor: "#27384b", borderRadius: 7, paddingVertical: 6, paddingHorizontal: 9, marginTop: 7 }}>
+            <Text style={{ color: "#e5c98c", fontSize: 9, fontWeight: "800" }}>Transfer ownership</Text>
+          </Pressable> : null}
+          {transferId === member.user_id ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 7 }}>
+            <Text style={{ color: "#e5c98c", fontSize: 9, flex: 1 }}>They become owner; you become admin. Continue?</Text>
+            <Pressable disabled={busy} onPress={() => run(async () => {
+              await callWorkspaceAdmin({ action: "transfer-ownership", workspace_id: workspaceId, user_id: member.user_id });
+              setTransferId(null);
+              await refresh();
+              setNotice("Ownership transferred. You now have admin access.");
+            })}>
+              <Text style={{ color: "#e5c98c", fontSize: 10, fontWeight: "800" }}>Confirm transfer</Text>
+            </Pressable>
+            <Pressable onPress={() => setTransferId(null)}><Text style={{ color: "#9fc9e9", fontSize: 10 }}>Cancel</Text></Pressable>
+          </View> : null}
           {removeId === member.user_id ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 7 }}>
             <Text style={{ color: "#efaaaa", fontSize: 9, flex: 1 }}>Remove this member from the workspace?</Text>
             <Pressable disabled={busy} onPress={() => run(async () => { await callWorkspaceAdmin({ action: "remove", workspace_id: workspaceId, user_id: member.user_id }); setRemoveId(null); await refresh(); })}>

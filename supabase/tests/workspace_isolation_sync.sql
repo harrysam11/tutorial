@@ -25,6 +25,11 @@ insert into public.instruments(id,workspace_id,symbol,asset_class,quote_currency
  ('a4000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001','EURUSD','forex','USD','manual'),
  ('b4000000-0000-4000-8000-000000000002','b2000000-0000-4000-8000-000000000002','GBPUSD','forex','USD','manual');
 
+insert into public.import_batches(id,workspace_id,account_id,source_name,file_hash,created_by) values
+ ('a6000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001',
+  'a3000000-0000-4000-8000-000000000001','CI import fixture','fixture-hash',
+  'a1000000-0000-4000-8000-000000000001');
+
 -- User B owns only workspace B: workspace A must be invisible.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000002',true);
@@ -176,5 +181,41 @@ begin
  end if;
 end $block$;
 
+-- Transfer ownership to a confirmed existing member before deleting the old owner.
+do $block$
+begin
+ perform public.transfer_workspace_ownership(
+  'a2000000-0000-4000-8000-000000000001',
+  'd1000000-0000-4000-8000-000000000004'
+ );
+ if (select created_by from public.workspaces where id='a2000000-0000-4000-8000-000000000001')
+    <> 'd1000000-0000-4000-8000-000000000004'::uuid then
+  raise exception 'Ownership transfer failure: workspace creator was not updated';
+ end if;
+ if not exists (select 1 from public.workspace_members
+  where workspace_id='a2000000-0000-4000-8000-000000000001'
+    and user_id='d1000000-0000-4000-8000-000000000004' and role='owner') then
+  raise exception 'Ownership transfer failure: new owner membership missing';
+ end if;
+ if not exists (select 1 from public.workspace_members
+  where workspace_id='a2000000-0000-4000-8000-000000000001'
+    and user_id='a1000000-0000-4000-8000-000000000001' and role='admin') then
+  raise exception 'Ownership transfer failure: previous owner was not demoted to admin';
+ end if;
+end $block$;
+
 reset role;
+delete from public.workspaces where name='Creator visibility regression';
+delete from auth.users where id='a1000000-0000-4000-8000-000000000001';
+do $block$
+begin
+ if not exists (select 1 from public.import_batches
+  where id='a6000000-0000-4000-8000-000000000001' and created_by is null) then
+  raise exception 'Account deletion failure: import audit row was not preserved with null creator';
+ end if;
+ if exists (select 1 from public.workspace_members
+  where user_id='a1000000-0000-4000-8000-000000000001') then
+  raise exception 'Account deletion failure: workspace memberships were not removed';
+ end if;
+end $block$;
 rollback;
