@@ -26,6 +26,6 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
   if(response.status===429)return json(429,{error:"Telegram rate limit reached. Try again later."});
   if(!response.ok||result?.ok!==true)return json(502,{error:"Telegram rejected the request. Verify the bot token, chat ID and that the bot can message the destination."});
   return json(200,{sent:true,kind:body.action,message_id:result.result?.message_id??null});
- }catch(error){console.error("telegram-notify failed",error);return json(500,{error:"Telegram delivery failed. Try again later."});}
+ }catch{console.error("telegram delivery failed; provider details redacted");return json(500,{error:"Telegram delivery failed. Try again later."});}
 });
 Deno.serve(req=>req.method==="OPTIONS"?new Response("ok",{headers}):req.method!=="POST"?json(405,{error:"Method not allowed."}):handler(req));

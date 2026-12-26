@@ -21,7 +21,7 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 - Web app-shell caching after the first successful online visit.
 - Execution ledger with partial opening/closing fills, fee capture by currency and FIFO realized gross P&L when the complete execution history is available; legacy trades use the confirmed trade-header calculation.
 - User-confirmed instrument multipliers and quote-to-account FX rates; profiles are included in encrypted backups and can be synced manually to workspace instruments with version checks. Ambiguous multi-account mappings remain local.
-- TypeScript decimal P&L foundation and a Rust finance-core crate with tests. The Rust core is not yet integrated into the UI.
+- TypeScript decimal P&L foundation and a Rust finance-core crate with tests. The Rust core is not yet integrated into the UI.\n- Optional per-user FMP economic-calendar fetch, Telegram test/aggregate-summary delivery, and external AI reflection coach. Each user supplies their own provider credentials at request time; no shared provider secrets are required in Supabase. Local CSV calendar import and the built-in rules coach remain available offline.
 
 ## Verification status
 

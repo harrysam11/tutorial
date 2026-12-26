@@ -29,6 +29,6 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
   const events=await response.json();
   if(!Array.isArray(events))return json(502,{error:"Economic calendar provider returned an invalid response."});
   return new Response(JSON.stringify({provider:"FMP",timezone:"UTC",events:events.slice(0,5000)}),{status:200,headers:{...headers,"Cache-Control":"private, no-store"}});
- }catch(error){console.error("economic-calendar failed",error);return json(500,{error:"Economic calendar request failed. Try again later."});}
+ }catch{console.error("economic-calendar request failed; provider details redacted");return json(500,{error:"Economic calendar request failed. Try again later."});}
 });
 Deno.serve(req=>req.method==="OPTIONS"?new Response("ok",{headers}):req.method!=="POST"?json(405,{error:"Method not allowed."}):handler(req));
