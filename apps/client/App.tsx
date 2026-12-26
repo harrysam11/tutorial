@@ -62,6 +62,7 @@ export default function App() {
   const [executionCurrency, setExecutionCurrency] = useState("USD");
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [activeTab, setActiveTab] = useState<"overview" | "journal" | "analytics" | "tools" | "settings">("overview");
   const [saving, setSaving] = useState(false);
   const [symbol, setSymbol] = useState("XAUUSD");
   const [side, setSide] = useState<Side>("Long");
@@ -309,9 +310,25 @@ export default function App() {
           <View><Text style={styles.eyebrow}>TRADING JOURNAL & ANALYTICS</Text><Text style={styles.brand}>SamFXBook</Text></View>
           <View style={styles.localBadge}><Text style={styles.localBadgeText}>OFFLINE READY</Text></View>
         </View>
-        <AuthPanel onWorkspaceReady={setWorkspaceId} />
-        <CloudSyncPanel trades={trades} workspaceId={workspaceId} onTradesChanged={refreshTrades} />
-        <TradingAccountsPanel workspaceId={workspaceId} />
+        <View style={styles.navShell}>
+          <View style={styles.navBrand}><Text style={styles.navBrandTitle}>WORKSPACE</Text><Text style={styles.navBrandSub}>Your trading command centre</Text></View>
+          <View style={styles.navTabs}>
+            {([
+              ["overview", "Overview"], ["journal", "Journal"], ["analytics", "Analytics"], ["tools", "Tools"], ["settings", "Settings"]
+            ] as const).map(([key, label]) => (
+              <Pressable key={key} accessibilityRole="button" accessibilityState={{selected:activeTab===key}}
+                onPress={()=>setActiveTab(key)} style={[styles.navTab, activeTab===key && styles.navTabActive]}>
+                <Text style={[styles.navTabText, activeTab===key && styles.navTabTextActive]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        {activeTab === "settings" ? <>
+          <AuthPanel onWorkspaceReady={setWorkspaceId} />
+          <CloudSyncPanel trades={trades} workspaceId={workspaceId} onTradesChanged={refreshTrades} />
+          <TradingAccountsPanel workspaceId={workspaceId} />
+        </> : null}
+        {activeTab === "overview" ? <>
         <View style={styles.hero}>
           <Text style={styles.heroEyebrow}>YOUR TRADING WORKSPACE</Text>
           <Text style={styles.heroTitle}>Trade with clarity.</Text>
@@ -379,20 +396,25 @@ export default function App() {
           <Text style={styles.message}>This is tag-based journaling analytics, not automated ICT pattern detection or a trading signal.</Text>
         </View>
         </View>
-        <EconomicCalendarPanel trades={trades} workspaceId={workspaceId} />
-        <TelegramIntegrationPanel workspaceId={workspaceId} trades={trades} />
-        <ExternalAICoachPanel workspaceId={workspaceId} />
-        <TradeCalendar trades={trades} />
-        <PerformanceCoachPanel trades={trades} />
-        <AdvancedAnalyticsPanel trades={trades} />
-        <RiskCenterPanel />
-        <PropFirmTrackerPanel />
-        <ChartReplayPanel />
-        <OhlcExcursionPanel trades={trades} onApply={applyOhlcExcursion} />
-        <BacktestingPanel />
-        <StrategyPlaybookPanel />
-        <FinancialAnalyticsPanel trades={trades} executions={executions} />
-        <ReportExportPanel trades={trades} />
+        </> : null}
+        {activeTab === "analytics" ? <EconomicCalendarPanel trades={trades} workspaceId={workspaceId} /> : null}
+        {activeTab === "overview" ? <><TradeCalendar trades={trades} /><PerformanceCoachPanel trades={trades} /></> : null}
+        {activeTab === "analytics" ? <>
+          <AdvancedAnalyticsPanel trades={trades} />
+          <FinancialAnalyticsPanel trades={trades} executions={executions} />
+          <ReportExportPanel trades={trades} />
+        </> : null}
+        {activeTab === "tools" ? <>
+          <TelegramIntegrationPanel workspaceId={workspaceId} trades={trades} />
+          <ExternalAICoachPanel workspaceId={workspaceId} />
+          <RiskCenterPanel />
+          <PropFirmTrackerPanel />
+          <ChartReplayPanel />
+          <OhlcExcursionPanel trades={trades} onApply={applyOhlcExcursion} />
+          <BacktestingPanel />
+          <StrategyPlaybookPanel />
+        </> : null}
+        {activeTab === "journal" ? <>
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
         <View style={styles.panel}>
           <Field label="Instrument" value={symbol} onChangeText={setSymbol} placeholder="e.g. XAUUSD" />
@@ -542,7 +564,9 @@ export default function App() {
           ))}
           <Pressable onPress={() => setSelectedTradeId(null)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Close execution ledger</Text></Pressable>
         </View> : null}
-        <UniversalImportPanel onImported={refreshTrades} />
+        </> : null}
+        {activeTab === "journal" ? <UniversalImportPanel onImported={refreshTrades} /> : null}
+        {activeTab === "settings" ? <>
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>Encrypted backup & restore</Text><Text style={styles.sectionSubtitle}>Protect local journal data independently of cloud sync.</Text></View></View>
         <View style={styles.panel}>
           <Field label="Backup passphrase (minimum 12 characters)" value={backupPassphrase} onChangeText={setBackupPassphrase} placeholder="Create or enter a strong passphrase" secureTextEntry />
@@ -561,6 +585,7 @@ export default function App() {
           </Pressable>
           <Text style={styles.backupWarning}>The backup is encrypted; the live local database is not separately encrypted at rest and relies on device/browser storage protections. Your passphrase is never stored or sent. If you lose it, this backup cannot be decrypted. Keep a separate copy of the passphrase.</Text>
         </View>
+        </> : null}
         <Text style={styles.footer}>SamFXBook 2.0 · Offline-first journal · No trade execution</Text>
         <Text style={styles.disclaimer}>Your journal is saved locally. {pendingTrades} entr{pendingTrades === 1 ? "y is" : "ies are"} waiting for cloud sync. Cloud sync is optional; sign in and map trades to a workspace to enable it.</Text>
         {Platform.OS === "web" ? <Text style={styles.webHint}>Web offline support requires one successful online visit and browser storage enabled. Do not clear site data before exporting a backup.</Text> : null}
@@ -571,7 +596,16 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#0b1220" },
-  page: { width: "100%", maxWidth: 1040, alignSelf: "center", padding: 22, paddingBottom: 48 },
+  page: { width: "100%", maxWidth: 1320, alignSelf: "center", padding: 22, paddingBottom: 48 },
+  navShell: { backgroundColor: "#101c2d", borderColor: "#263b55", borderWidth: 1, borderRadius: 16, padding: 12, marginBottom: 22 },
+  navBrand: { marginBottom: 10, paddingHorizontal: 4 },
+  navBrandTitle: { color: "#8fbce8", fontSize: 9, fontWeight: "900", letterSpacing: 1.7 },
+  navBrandSub: { color: "#dce7f3", fontSize: 13, fontWeight: "800", marginTop: 4 },
+  navTabs: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  navTab: { borderRadius: 9, borderWidth: 1, borderColor: "#2a405b", backgroundColor: "#0b1524", paddingVertical: 10, paddingHorizontal: 16 },
+  navTabActive: { backgroundColor: "#1e4163", borderColor: "#4b8fc4" },
+  navTabText: { color: "#91a3b9", fontSize: 12, fontWeight: "700" },
+  navTabTextActive: { color: "#f2f8ff" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 24 },
   eyebrow: { color: "#8fa2bd", fontSize: 10, letterSpacing: 2, fontWeight: "700" },
   brand: { color: "#f4f7fb", fontSize: 25, fontWeight: "800", marginTop: 4 },
