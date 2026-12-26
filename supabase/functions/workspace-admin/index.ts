@@ -18,6 +18,11 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   try {
     const userId = ctx.userClaims?.id;
     if (!userId) return json(401, { error: "Sign in is required." });
+    const { data: requiresMfa, error: mfaError } = await ctx.supabase.rpc("current_user_has_verified_mfa");
+    if (mfaError) throw mfaError;
+    if (requiresMfa === true && ctx.jwtClaims?.aal !== "aal2") {
+      return json(403, { error: "Complete authenticator verification before managing workspace members." });
+    }
     const admin = ctx.supabaseAdmin;
     const body = await req.json();
     const action = body?.action;
