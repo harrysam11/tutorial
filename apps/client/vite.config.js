@@ -1,7 +1,15 @@
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
 export default {
   resolve: {
     alias: {
-      "react-native": "react-native-web"
+      "react-native": "react-native-web",
+      "expo-crypto": resolve(here, "src/web/expo-crypto.ts"),
+      "expo-document-picker": resolve(here, "src/web/expo-document-picker.ts"),
+      "expo-file-system": resolve(here, "src/web/expo-file-system.ts")
     },
     extensions: [".web.tsx", ".web.ts", ".tsx", ".ts", ".jsx", ".js", ".json"]
   },
