@@ -16,6 +16,7 @@ import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-
 import { loadInstrumentSpecs } from "./src/instrument-specs";
 import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
 import ReportExportPanel from "./src/ReportExportPanel";
+import TradeCalendar from "./src/TradeCalendar";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
 
@@ -301,6 +302,7 @@ export default function App() {
           <Text style={styles.message}>This is tag-based journaling analytics, not automated ICT pattern detection or a trading signal.</Text>
         </View>
         </View>
+        <TradeCalendar trades={trades} />
         <RiskCenterPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
         <ReportExportPanel trades={trades} />
