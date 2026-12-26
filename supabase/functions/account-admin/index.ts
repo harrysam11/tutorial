@@ -13,7 +13,7 @@ function json(status: number, body: unknown) {
 
 const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   try {
-    const userId = ctx.userClaims?.sub;
+    const userId = ctx.userClaims?.id;
     const accountEmail = typeof ctx.userClaims?.email === "string" ? ctx.userClaims.email.toLowerCase() : "";
     if (!userId || !accountEmail) return json(401, { error: "A verified signed-in account is required." });
 
@@ -26,7 +26,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
 
     const { data: requiresMfa, error: mfaError } = await ctx.supabase.rpc("current_user_has_verified_mfa");
     if (mfaError) throw mfaError;
-    if (requiresMfa === true && ctx.userClaims?.aal !== "aal2") {
+    if (requiresMfa === true && ctx.jwtClaims?.aal !== "aal2") {
       return json(403, { error: "Complete authenticator verification before deleting this account." });
     }
 
