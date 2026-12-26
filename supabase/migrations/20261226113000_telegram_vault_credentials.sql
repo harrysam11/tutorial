@@ -47,6 +47,8 @@ begin
     raise exception 'workspace membership required' using errcode = '42501';
   end if;
 
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_workspace_id::text || ':' || p_user_id::text, 0));
+
   select tc.vault_secret_id into v_old_secret_id
   from public.telegram_connections tc
   where tc.workspace_id = p_workspace_id and tc.user_id = p_user_id;
@@ -130,6 +132,7 @@ begin
   if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception 'service role required' using errcode = '42501';
   end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_workspace_id::text || ':' || p_user_id::text, 0));
   delete from public.telegram_connections tc
   where tc.workspace_id = p_workspace_id and tc.user_id = p_user_id
   returning tc.vault_secret_id into v_secret_id;
@@ -138,6 +141,24 @@ begin
   return true;
 end;
 $$;
+
+create or replace function private.delete_telegram_vault_secret_on_connection_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  delete from vault.secrets where id = old.vault_secret_id;
+  return old;
+end;
+$;
+
+revoke all on function private.delete_telegram_vault_secret_on_connection_delete() from public, anon, authenticated;
+drop trigger if exists telegram_connection_secret_cleanup on public.telegram_connections;
+create trigger telegram_connection_secret_cleanup
+before delete on public.telegram_connections
+for each row execute function private.delete_telegram_vault_secret_on_connection_delete();
 
 revoke all on function public.save_telegram_connection(uuid, uuid, text, text) from public, anon, authenticated;
 revoke all on function public.get_telegram_connection(uuid, uuid) from public, anon, authenticated;
