@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { withSupabase } from "npm:@supabase/server@1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,43 +13,12 @@ type MemberRole = typeof roles[number];
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
 }
-function readKey(raw: string | undefined): string | undefined {
-  if (!raw) return undefined;
+
+const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") {
-      if (typeof parsed.default === "string") return parsed.default;
-      const first = Object.values(parsed).find(value => typeof value === "string");
-      if (typeof first === "string") return first;
-    }
-  } catch { /* Legacy single-key environment variable. */ }
-  return raw;
-}
-
-Deno.serve(async req => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json(405, { error: "Method not allowed." });
-
-  try {
-    const url = Deno.env.get("SUPABASE_URL");
-    const publishableKey = readKey(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")) ?? Deno.env.get("SUPABASE_ANON_KEY");
-    const secretKey = readKey(Deno.env.get("SUPABASE_SECRET_KEYS")) ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !publishableKey || !secretKey) return json(503, { error: "Workspace administration is not configured on the server." });
-
-    const authorization = req.headers.get("Authorization") ?? "";
-    const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
-    if (!token) return json(401, { error: "Sign in is required." });
-
-    const userClient = createClient(url, publishableKey, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
-    const { data: authData, error: authError } = await userClient.auth.getUser(token);
-    if (authError || !authData.user) return json(401, { error: "Your session is invalid or expired. Sign in again." });
-
-    const admin = createClient(url, secretKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
+    const userId = ctx.userClaims?.sub;
+    if (!userId) return json(401, { error: "Sign in is required." });
+    const admin = ctx.supabaseAdmin;
     const body = await req.json();
     const action = body?.action;
     const workspaceId = typeof body?.workspace_id === "string" ? body.workspace_id : "";
@@ -59,7 +28,7 @@ Deno.serve(async req => {
 
     const { data: actor, error: actorError } = await admin
       .from("workspace_members").select("role")
-      .eq("workspace_id", workspaceId).eq("user_id", authData.user.id).maybeSingle();
+      .eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle();
     if (actorError) throw actorError;
     if (!actor || !["owner", "admin"].includes(actor.role)) return json(403, { error: "Only workspace owners and admins can manage members." });
     const isOwner = actor.role === "owner";
@@ -108,7 +77,7 @@ Deno.serve(async req => {
     if (!target) return json(404, { error: "Workspace member not found." });
     if (target.role === "owner") return json(403, { error: "The workspace owner cannot be changed or removed." });
     if (!isOwner && target.role === "admin") return json(403, { error: "Only an owner can manage another admin." });
-    if (targetUserId === authData.user.id) return json(403, { error: "You cannot remove or change your own workspace role." });
+    if (targetUserId === userId) return json(403, { error: "You cannot remove or change your own workspace role." });
 
     if (action === "set-role") {
       const role = body.role as MemberRole;
@@ -133,3 +102,7 @@ Deno.serve(async req => {
     return json(500, { error: "Workspace administration failed. Try again or contact the owner." });
   }
 });
+
+Deno.serve(req => req.method === "OPTIONS"
+  ? new Response("ok", { headers: corsHeaders })
+  : handler(req));
