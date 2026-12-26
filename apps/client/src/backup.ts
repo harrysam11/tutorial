@@ -67,7 +67,7 @@ function validateTrades(value: unknown): JournalTrade[] {
     const maxFavorablePrice = optionalText(row.maxFavorablePrice, "maximum favorable price", MAX_DECIMAL_CHARS);
     const maxAdversePrice = optionalText(row.maxAdversePrice, "maximum adverse price", MAX_DECIMAL_CHARS);
     for (const [label, value] of [["maximum favorable price", maxFavorablePrice], ["maximum adverse price", maxAdversePrice]] as const) {
-      if (value !== undefined && !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value)) throw new Error("Invalid " + label + " in trade row " + (index + 1) + ".");
+      if (value !== undefined && !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) throw new Error("Invalid " + label + " in trade row " + (index + 1) + ".");
     }
     const disciplineScore = row.disciplineScore;
     if (disciplineScore !== undefined && (!Number.isInteger(disciplineScore) || Number(disciplineScore) < 1 || Number(disciplineScore) > 5)) {
