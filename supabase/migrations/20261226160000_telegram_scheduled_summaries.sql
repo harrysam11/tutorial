@@ -111,7 +111,7 @@ begin
   update public.telegram_summary_schedules set enabled=false,deleted_at=now(),updated_at=now()
   where workspace_id=p_workspace_id and user_id=p_user_id and deleted_at is null;
   return found;
-end;
+end; 
 $;
 
 create or replace function public.get_telegram_summary_history(p_workspace_id uuid,p_user_id uuid,p_limit integer default 10)
