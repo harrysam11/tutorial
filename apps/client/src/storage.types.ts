@@ -4,7 +4,18 @@ export type Side = "Long" | "Short";
 
 export type TradeImportMetadata = { sourceFormat: "csv" | "tsv" | "semicolon-csv" | "xlsx"; headers: string[]; rawRow: string[]; mapping: Record<string, number | null>; sourceFileName?: string; worksheetName?: string };
 
+export type ScreenshotAttachment = { id: string; name: string; mimeType: "image/jpeg" | "image/png" | "image/webp"; base64: string; addedAt: string };
+
 export type JournalTrade = {
+  /** Manual process-quality review (1–5); local-first and backup-preserved. */
+  disciplineScore?: number;
+  ruleViolations?: string[];
+  /** Manually observed intratrade extremes; never inferred from entry/exit candles. */
+  maxFavorablePrice?: string;
+  maxAdversePrice?: string;
+  /** Small, local-first image evidence; encrypted backups include the binary payload. */
+  screenshots?: ScreenshotAttachment[];
+
   id: string;
   symbol: string;
   side: Side;
@@ -50,7 +61,7 @@ export type LegacyTradeMapping = {
   serverVersion?: number;
 };
 
-export type TradeReviewMetadata = { setup?: string | null; confluences?: string[]; emotion?: string | null; notes?: string | null; lesson?: string | null };
+export type TradeReviewMetadata = { setup?: string | null; confluences?: string[]; emotion?: string | null; notes?: string | null; lesson?: string | null; disciplineScore?: number; ruleViolations?: string[]; maxFavorablePrice?: string; maxAdversePrice?: string };
 
 export type RemoteJournalTrade = {
   id: string; symbol: string; workspace_id: string; account_id: string; instrument_id: string;

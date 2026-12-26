@@ -1,0 +1,21 @@
+import React,{useState} from "react";
+import {Pressable,Text,TextInput,View} from "react-native";
+import {parseReplayCandles} from "./chart-replay";
+import {runSmaCrossoverBacktest,type BacktestResult} from "./advanced-analytics";
+export default function BacktestingPanel(){
+ const [csv,setCsv]=useState("time,open,high,low,close\n");
+ const [fast,setFast]=useState("10"),[slow,setSlow]=useState("30"),[capital,setCapital]=useState("10000"),[fees,setFees]=useState("0"),[slippage,setSlippage]=useState("0");
+ const [result,setResult]=useState<BacktestResult|null>(null),[error,setError]=useState("");
+ const run=()=>{try{const candles=parseReplayCandles(csv);const next=runSmaCrossoverBacktest(candles,{fastPeriod:Number(fast),slowPeriod:Number(slow),initialCapital:Number(capital),feeBps:Number(fees),slippageBps:Number(slippage)});setResult(next);setError("");}catch(e){setResult(null);setError(e instanceof Error?e.message:"Backtest failed.");}};
+ const field=(label:string,value:string,change:(v:string)=>void)=><View style={{flex:1,minWidth:100,marginTop:8}}><Text style={{color:"#9aacc1",fontSize:10,fontWeight:"700"}}>{label}</Text><TextInput value={value} onChangeText={change} keyboardType="decimal-pad" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderColor:"#2b405a",borderWidth:1,borderRadius:8,padding:9,marginTop:4}}/></View>;
+ return <View style={{backgroundColor:"#111d2e",borderColor:"#24354b",borderWidth:1,borderRadius:16,padding:17,marginBottom:24}}>
+ <Text style={{color:"#f4f7fb",fontSize:18,fontWeight:"800"}}>Strategy backtesting · SMA crossover</Text>
+ <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Import historical OHLC CSV. Signals are confirmed at candle close and execute at the next candle open to avoid look-ahead. This is a baseline simulator, not broker execution; it does not model intrabar fills, spread, swaps, liquidity or position sizing.</Text>
+ <Text style={{color:"#9aacc1",fontSize:10,fontWeight:"700",marginTop:12}}>HISTORICAL OHLC CSV</Text><TextInput multiline value={csv} onChangeText={setCsv} textAlignVertical="top" placeholder="time,open,high,low,close" placeholderTextColor="#7f8a9b" style={{minHeight:130,color:"#f4f7fb",backgroundColor:"#0b1524",borderColor:"#2b405a",borderWidth:1,borderRadius:8,padding:10,marginTop:5,fontSize:10}}/>
+ <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{field("Fast SMA",fast,setFast)}{field("Slow SMA",slow,setSlow)}{field("Starting capital",capital,setCapital)}{field("Fee (bps / side)",fees,setFees)}{field("Slippage (bps / side)",slippage,setSlippage)}</View>
+ <Pressable accessibilityRole="button" onPress={run} style={{backgroundColor:"#28735d",padding:11,borderRadius:8,marginTop:12}}><Text style={{color:"white",fontWeight:"800",textAlign:"center"}}>Run backtest</Text></Pressable>
+ {error?<Text accessibilityLiveRegion="polite" style={{color:"#efaaaa",fontSize:11,marginTop:8}}>{error}</Text>:null}
+ {result?<><View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:12}}>{[["Net return",result.netReturnPercent.toFixed(2)+"%"],["Ending equity",result.endingEquity.toFixed(2)],["Trades",String(result.trades.length)],["Win rate",result.winRatePercent===null?"—":result.winRatePercent.toFixed(1)+"%"],["Profit factor",result.profitFactor===null?(result.trades.length?"∞":"—"):result.profitFactor.toFixed(2)],["Expectancy",result.expectancyPercent===null?"—":result.expectancyPercent.toFixed(3)+"%"],["Max drawdown",result.maxDrawdownPercent.toFixed(2)+"%"]].map(([label,value])=><View key={label} style={{backgroundColor:"#0b1524",padding:10,borderRadius:8,minWidth:"30%",flexGrow:1}}><Text style={{color:"#8fa0b5",fontSize:9}}>{label}</Text><Text style={{color:"#f4f7fb",fontSize:14,fontWeight:"800",marginTop:4}}>{value}</Text></View>)}</View>
+ <Text style={{color:"#c5d2e3",fontSize:11,fontWeight:"800",marginTop:12}}>Recent simulated trades</Text>{result.trades.slice(-10).reverse().map((t,i)=><View key={t.entryTime+i} style={{paddingVertical:7,borderBottomWidth:1,borderBottomColor:"#26384e"}}><Text style={{color:"#f4f7fb",fontSize:10}}>{t.side.toUpperCase()} · {t.entryTime} → {t.exitTime}</Text><Text style={{color:t.returnPercent>=0?"#a9ddc7":"#efaaaa",fontSize:10,marginTop:3}}>{t.returnPercent.toFixed(3)}% · equity {t.equity.toFixed(2)}</Text></View>)}</>:null}
+ </View>;
+}
