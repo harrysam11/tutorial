@@ -4,15 +4,15 @@ All external providers are optional and individually controlled by the user. The
 
 ## Bring your own provider credentials
 
-SamFXBook does not require the project owner to configure shared provider keys. Each user enters their own credentials in the relevant integration panel:
+SamFXBook does not require the project owner to configure shared provider keys. Each user supplies their own credentials in the relevant integration panel:
 
-- FMP: the user's FMP API key.
+- FMP: the user's FMP API key, used for an explicit calendar fetch.
 - Telegram: the user's Telegram bot token and destination chat ID.
 - External AI: the user's Vercel AI Gateway API key and model ID.
 
-Credentials are held only in the mounted panel's in-memory React state and included in the HTTPS request when the user explicitly invokes that provider. They are not written to AsyncStorage, local databases, Supabase tables, encrypted journal backups, source control, or server environment variables. They are not retained by SamFXBook after the panel is unmounted or the app is reloaded. Users must re-enter them in a new session. Provider credentials are sent to the relevant provider through the Edge Function; the provider's own terms and logging practices apply. Do not use a key you are not comfortable submitting to that provider.
+FMP and AI credentials remain request-scoped and are not persisted. Telegram is different because saved connections are needed for repeat sends and future opt-in scheduling: the bot token is stored as an encrypted Supabase Vault secret, while the ordinary connection table stores only its secret UUID, workspace/user ownership and destination chat ID. Vault's encrypted secret value is never exposed through a client table or returned to the app. Only the authenticated Edge Function can call the restricted service-role RPCs that read or mutate the secret. Replacing a token creates a new Vault secret and deletes the previous one; deleting the connection removes both metadata and the Vault secret.
 
-The Edge Functions validate the signed-in user, workspace membership and MFA assurance where applicable. They do not log request bodies. API keys are never returned in responses. Do not paste credentials into journal notes, screenshots or support messages. Revoke a key with its provider if you suspect it was exposed.
+The Telegram token is decrypted only within the server function immediately before sending to Telegram. It is not stored in browser/local app storage, journal backups, source control, ordinary database columns or logs. The destination chat ID is connection metadata and is not a credential. Telegram's own service receives the bot token in its API URL when a message is sent; Telegram's terms and logging practices apply.
 
 ## Economic calendar
 
@@ -24,10 +24,13 @@ The Edge Functions validate the signed-in user, workspace membership and MFA ass
 
 ## Telegram
 
-- Enter your own BotFather-issued bot token and destination chat ID in the Telegram panel.
+- Each user connects their own BotFather-issued bot token and destination chat ID.
+- The bot token is stored encrypted in Supabase Vault, not in an ordinary table. Only server-side Edge Function code can read it through service-role-only RPCs.
+- The connection can be checked, replaced or deleted from the app. The bot token is never returned to the client.
 - The test action sends a static connection test with no journal data.
 - The journal summary action sends aggregate counts only: total, closed, open, directional wins, losses and breakeven. It does not send trade identifiers, prices, notes, screenshots, account balances or monetary P&L.
-- Delivery is user-triggered. Automatic background trade alerts and scheduled daily summaries are not enabled. Telegram Bot API documentation: https://core.telegram.org/bots/api.
+- Delivery remains user-triggered in this release. Automatic background trade alerts and scheduled daily summaries are not yet enabled; they require a separate opt-in scheduler and delivery-window implementation.
+- Telegram Bot API documentation: https://core.telegram.org/bots/api.
 
 ## External AI coach
 
@@ -40,11 +43,12 @@ The Edge Functions validate the signed-in user, workspace membership and MFA ass
 ## Market data and MAE/MFE
 
 - Historical OHLC CSV replay/backtesting is available locally.
-- Automatic MAE/MFE enrichment from imported candles is not enabled. The current trade schema does not establish a verified execution-entry timestamp for every legacy/imported trade, and a generic XAUUSD/CFD feed may not match a user's broker prices. Manually entered MAE/MFE remains labelled as an observed value.
+- User-confirmed MAE/MFE enrichment is available from local chart CSVs. Entry/exit timestamps must align with complete candle boundaries; gaps and timezone-ambiguous timestamps are rejected. Results are previewed before replacing manual MFE/MAE fields, and remain estimates because OHLC bars do not reveal intrabar price order.
 - No broker, MT4 or MT5 integration is included.
 
 ## Operational requirements
 
-- No FMP, Telegram or AI provider secrets need to be installed in the SamFXBook Supabase project for these user-supplied-key flows.
+- No FMP, Telegram or AI provider API keys need to be installed in the SamFXBook Supabase project for these user-supplied-key flows.
+- Supabase Vault uses the project's managed encryption key, separate from the encrypted secret values stored in Postgres. The app does not receive that key.
 - Supabase still requires its normal project URL and publishable/anon key for authenticated app access; these are not provider credentials.
 - A provider key is optional and user-specific. If omitted, that integration remains unavailable while the rest of SamFXBook works normally.
