@@ -17,7 +17,7 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
   let message="SamFXBook connection test successful. No trade or account data was included.";
   if(body.action==="summary"){
    const s=body.summary;
-   const valid=(v:unknown)=>Number.isInteger(v)&&v>=0&&v<=1000000;
+   const valid=(v:unknown):v is number=>typeof v==="number"&&Number.isInteger(v)&&v>=0&&v<=1000000;
    if(!s||!valid(s.totalTrades)||!valid(s.closedTrades)||!valid(s.wins)||!valid(s.losses)||!valid(s.breakeven)||!valid(s.openTrades)||s.closedTrades>s.totalTrades||s.wins+s.losses+s.breakeven>s.closedTrades)return json(400,{error:"The supplied journal summary is invalid."});
    message=["SamFXBook journal summary","Total trades: "+s.totalTrades,"Closed: "+s.closedTrades+" · Open: "+s.openTrades,"Directional wins: "+s.wins+" · Losses: "+s.losses+" · Breakeven: "+s.breakeven,"This is a journal count summary, not monetary P&L or a trading recommendation."].join("\n");
   }
