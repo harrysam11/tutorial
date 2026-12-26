@@ -92,6 +92,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
     setSession(value);
     if (!value) {
       mfaGateRef.current = null;
+      setDeleteAccountMode(false); setDeleteAccountEmail(""); setDeleteAccountConfirmation("");
       setMfaRequired(false); setMfaFactorId(""); setMfaChallengeId("");
       setMfaEnrollId(""); setMfaEnrollSecret(""); setMfaEnrollUri(""); setMfaFactors([]);
       setWorkspaces([]); setWorkspaceId(null); onWorkspaceReady?.(null);
