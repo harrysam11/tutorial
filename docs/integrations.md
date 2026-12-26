@@ -1,48 +1,50 @@
 # SamFXBook integrations
 
-Integrations are optional. The journal, analytics, calendar CSV import and rules-based coach continue to work without external credentials.
+All external providers are optional and individually controlled by the user. The local journal, analytics, CSV economic calendar, chart replay/backtesting and built-in rules-based coach continue working without any provider account or API key.
+
+## Bring your own provider credentials
+
+SamFXBook does not require the project owner to configure shared provider keys. Each user enters their own credentials in the relevant integration panel:
+
+- FMP: the user's FMP API key.
+- Telegram: the user's Telegram bot token and destination chat ID.
+- External AI: the user's Vercel AI Gateway API key and model ID.
+
+Credentials are held only in the mounted panel's in-memory React state and included in the HTTPS request when the user explicitly invokes that provider. They are not written to AsyncStorage, local databases, Supabase tables, encrypted journal backups, source control, or server environment variables. They are not retained by SamFXBook after the panel is unmounted or the app is reloaded. Users must re-enter them in a new session. Provider credentials are sent to the relevant provider through the Edge Function; the provider's own terms and logging practices apply. Do not use a key you are not comfortable submitting to that provider.
+
+The Edge Functions validate the signed-in user, workspace membership and MFA assurance where applicable. They do not log request bodies. API keys are never returned in responses. Do not paste credentials into journal notes, screenshots or support messages. Revoke a key with its provider if you suspect it was exposed.
 
 ## Economic calendar
 
-- Import a CSV directly in the app. Supported columns include `date` or `time`, `event` or `title`, and optional `currency`, `country`, `impact`, `actual`, `estimate` and `previous`. Include `Z` or an explicit UTC offset in CSV timestamps; ambiguous timezone-free CSV times are rejected. FMP timestamps are interpreted as UTC as documented by FMP.
+- Import a CSV directly in the app. Supported columns include `date` or `time`, `event` or `title`, and optional `currency`, `country`, `impact`, `actual`, `estimate` and `previous`. Include `Z` or an explicit UTC offset in CSV timestamps; ambiguous timezone-free CSV times are rejected.
 - CSV events are cached on the current device with AsyncStorage. They are not uploaded to Supabase, included in trade sync, or added to encrypted journal backups.
-- An optional FMP adapter fetches up to 90 days through the `economic-calendar` Edge Function. It returns event times in UTC and limits responses to 5,000 rows.
-- Configure `FMP_API_KEY` as a Supabase Edge Function secret to enable the provider. FMP documents the endpoint at https://site.financialmodelingprep.com/developer/docs/stable/economics-calendar. Its free plan documentation does not clearly guarantee this endpoint for every account; provider entitlement errors are surfaced without exposing the key. The app never calls FMP directly from the browser.
-- Trade/event correlation uses only recorded `closedAt` timestamps, a ±60 minute window and currency text in the symbol. It is descriptive context, not evidence of causation. Events with no currency mapping are omitted.
+- For live events, enter your own FMP API key and explicitly fetch the next 30 days. The Edge Function bounds the date range to 90 days, caps results at 5,000 and keeps the key server-side for that request only.
+- FMP's economic calendar endpoint and account entitlements are subject to FMP's current plan, rate limits and terms: https://site.financialmodelingprep.com/developer/docs/stable/economics-calendar.
+- Trade/event correlation uses only recorded `closedAt` timestamps, a ±60 minute window and currency text in the symbol. It is descriptive context, not evidence of causation.
 
 ## Telegram
 
-- The `telegram-notify` Edge Function supports an owner-only status check and a test message. It does not yet send automatic trade alerts or daily summaries.
-- Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as Supabase Edge Function secrets. Do not put either value in Vite/Expo variables, source control, browser storage, or a client settings screen.
-- The function verifies the signed-in user, workspace ownership and MFA assurance when the account has an enrolled factor. The test message contains no journal data.
-- Telegram Bot API: https://core.telegram.org/bots/api. Bot tokens are credentials and must be kept secret.
+- Enter your own BotFather-issued bot token and destination chat ID in the Telegram panel.
+- The test action sends a static connection test with no journal data.
+- The journal summary action sends aggregate counts only: total, closed, open, directional wins, losses and breakeven. It does not send trade identifiers, prices, notes, screenshots, account balances or monetary P&L.
+- Delivery is user-triggered. Automatic background trade alerts and scheduled daily summaries are not enabled. Telegram Bot API documentation: https://core.telegram.org/bots/api.
 
 ## External AI coach
 
 - The built-in rules-based coach remains the default and works offline.
-- The optional external coach sends only the question typed into the panel. It does not automatically send trades, notes, screenshots, account balances or credentials.
-- Configure `AI_GATEWAY_API_KEY` and `AI_GATEWAY_MODEL` as Supabase Edge Function secrets. The model identifier is deliberately an environment setting, not a code constant; choose any model identifier enabled for the Vercel AI Gateway account.
-- The Edge Function limits prompts to 1,200 characters and responses to 450 tokens, and checks owner membership plus MFA assurance when applicable. Provider calls may incur charges. Configure a provider budget before enabling it.
-- Vercel AI Gateway supports multiple providers and model IDs; see https://vercel.com/docs/ai-gateway/models-and-providers and https://vercel.com/docs/ai-gateway.
+- Enter your own Vercel AI Gateway API key and model ID. Model selection is user-provided and not hardcoded.
+- The external coach sends only the typed question and selected model; no journal trades, notes, screenshots, balances or credentials are included in the prompt.
+- Prompts are limited to 1,200 characters and responses to 450 tokens. Provider calls may incur charges. Set a provider budget and review provider retention terms before use.
+- Vercel AI Gateway model/provider docs: https://vercel.com/docs/ai-gateway/models-and-providers and https://vercel.com/docs/ai-gateway.
 
 ## Market data and MAE/MFE
 
 - Historical OHLC CSV replay/backtesting is available locally.
-- Automatic MAE/MFE enrichment from imported candles is intentionally not enabled yet. The current trade schema does not have a verified execution-entry timestamp for all legacy/imported trades, and a generic XAUUSD/CFD feed would not necessarily match the user's broker's prices. Manually entered MAE/MFE remains clearly labelled as observed values.
+- Automatic MAE/MFE enrichment from imported candles is not enabled. The current trade schema does not establish a verified execution-entry timestamp for every legacy/imported trade, and a generic XAUUSD/CFD feed may not match a user's broker prices. Manually entered MAE/MFE remains labelled as an observed value.
 - No broker, MT4 or MT5 integration is included.
 
-## Secret setup and deployment
+## Operational requirements
 
-Supabase Edge Function secrets are configured outside source control. Use the Supabase Dashboard's Edge Function Secrets page or the Supabase CLI `supabase secrets set` workflow; never commit a populated `.env` file. See https://supabase.com/docs/guides/functions/secrets.
-
-Required variable names (values intentionally absent):
-
-```dotenv
-FMP_API_KEY=
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
-AI_GATEWAY_API_KEY=
-AI_GATEWAY_MODEL=
-```
-
-No production secrets are set by this repository change. Each external integration remains disabled until its required secret(s) are configured. FMP, Telegram and AI provider usage is subject to each provider's current plan, rate limits and terms.
+- No FMP, Telegram or AI provider secrets need to be installed in the SamFXBook Supabase project for these user-supplied-key flows.
+- Supabase still requires its normal project URL and publishable/anon key for authenticated app access; these are not provider credentials.
+- A provider key is optional and user-specific. If omitted, that integration remains unavailable while the rest of SamFXBook works normally.
