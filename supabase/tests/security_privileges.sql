@@ -97,4 +97,4 @@ begin
     raise exception 'Security check failed: service role must execute Telegram Vault RPCs';
   end if;
 end;
-$;
+$security$;
