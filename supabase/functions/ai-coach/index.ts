@@ -24,6 +24,6 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
   const result=await response.json();const answer=result?.choices?.[0]?.message?.content;
   if(typeof answer!=="string"||!answer.trim())return json(502,{error:"AI provider returned an empty or unsupported response."});
   return json(200,{answer:answer.slice(0,12000),model,provider:"Vercel AI Gateway"});
- }catch(error){console.error("ai-coach failed",error);return json(500,{error:"External AI request failed. Try again later."});}
+ }catch{console.error("external AI request failed; provider details redacted");return json(500,{error:"External AI request failed. Try again later."});}
 });
 Deno.serve(req=>req.method==="OPTIONS"?new Response("ok",{headers}):req.method!=="POST"?json(405,{error:"Method not allowed."}):handler(req));
