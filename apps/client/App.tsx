@@ -9,6 +9,7 @@ import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
 import TradingAccountsPanel from "./src/TradingAccountsPanel";
 import ChartReplayPanel from "./src/ChartReplayPanel";
+import BacktestingPanel from "./src/BacktestingPanel";
 import StrategyPlaybookPanel from "./src/StrategyPlaybookPanel";
 import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, calculateConfluenceBreakdowns } from "./src/analytics";
 import { ICT_SETUP_PRESETS, ICT_CONFLUENCE_PRESETS, toggleConfluenceSelection } from "./src/ict-taxonomy";
@@ -326,6 +327,7 @@ export default function App() {
         <RiskCenterPanel />
         <PropFirmTrackerPanel />
         <ChartReplayPanel />
+        <BacktestingPanel />
         <StrategyPlaybookPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
         <ReportExportPanel trades={trades} />
