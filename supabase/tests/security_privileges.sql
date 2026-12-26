@@ -124,12 +124,15 @@ end;
      or has_function_privilege('anon','public.verify_telegram_scheduler_request(bigint,uuid,text)','execute')
      or has_function_privilege('authenticated','public.verify_telegram_scheduler_request(bigint,uuid,text)','execute')
      or has_function_privilege('anon','public.complete_telegram_summary_delivery(uuid,text,bigint,text)','execute')
-     or has_function_privilege('authenticated','public.complete_telegram_summary_delivery(uuid,text,bigint,text)','execute') then
+     or has_function_privilege('authenticated','public.complete_telegram_summary_delivery(uuid,text,bigint,text)','execute')
+     or has_function_privilege('anon','public.delete_telegram_summary_schedule(uuid,uuid)','execute')
+     or has_function_privilege('authenticated','public.delete_telegram_summary_schedule(uuid,uuid)','execute') then
     raise exception 'Security check failed: scheduler worker RPCs must be service-role only';
   end if;
   if not has_function_privilege('service_role','public.claim_due_telegram_summaries()','execute')
      or not has_function_privilege('service_role','public.verify_telegram_scheduler_request(bigint,uuid,text)','execute')
-     or not has_function_privilege('service_role','public.complete_telegram_summary_delivery(uuid,text,bigint,text)','execute') then
+     or not has_function_privilege('service_role','public.complete_telegram_summary_delivery(uuid,text,bigint,text)','execute')
+     or not has_function_privilege('service_role','public.delete_telegram_summary_schedule(uuid,uuid)','execute') then
     raise exception 'Security check failed: service role cannot execute scheduler worker RPCs';
   end if;
   if not exists(select 1 from pg_extension where extname='pg_cron')
