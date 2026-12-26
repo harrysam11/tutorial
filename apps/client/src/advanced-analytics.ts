@@ -53,3 +53,24 @@ export function runSmaCrossoverBacktest(candles:ReplayCandle[],options:{fastPeri
   const wins=trades.filter(t=>t.returnPercent>0),losses=trades.filter(t=>t.returnPercent<0),grossWins=wins.reduce((s,t)=>s+t.returnPercent,0),grossLosses=-losses.reduce((s,t)=>s+t.returnPercent,0);
   return {trades,endingEquity:equity,netReturnPercent:(equity/capital-1)*100,winRatePercent:trades.length?wins.length/trades.length*100:null,profitFactor:grossLosses?grossWins/grossLosses:grossWins?null:0,expectancyPercent:trades.length?trades.reduce((s,t)=>s+t.returnPercent,0)/trades.length:null,maxDrawdownPercent:maxDd,fastPeriod,slowPeriod,feeBps,slippageBps};
 }
+
+export type ExcursionSummary = { samples: number; averageMfePercent: number|null; averageMaePercent: number|null };
+/** Excursions use manually recorded price extremes only; missing extremes are excluded, never guessed. */
+export function calculateExcursionSummary(trades: JournalTrade[]): ExcursionSummary {
+  const mfe:number[]=[],mae:number[]=[];
+  for(const t of trades){
+    const entry=Number(t.entry);if(!Number.isFinite(entry)||entry<=0)continue;
+    const favorable=t.maxFavorablePrice===undefined?null:Number(t.maxFavorablePrice);
+    const adverse=t.maxAdversePrice===undefined?null:Number(t.maxAdversePrice);
+    if(favorable!==null&&Number.isFinite(favorable)&&favorable>0){
+      const move=t.side==="Long"?(favorable-entry)/entry:(entry-favorable)/entry;
+      if(move>=0)mfe.push(move*100);
+    }
+    if(adverse!==null&&Number.isFinite(adverse)&&adverse>0){
+      const move=t.side==="Long"?(entry-adverse)/entry:(adverse-entry)/entry;
+      if(move>=0)mae.push(move*100);
+    }
+  }
+  const avg=(values:number[])=>values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length*1000)/1000:null;
+  return {samples:Math.max(mfe.length,mae.length),averageMfePercent:avg(mfe),averageMaePercent:avg(mae)};
+}
