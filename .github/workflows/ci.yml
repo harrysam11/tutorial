@@ -37,12 +37,8 @@ jobs:
       - name: Test client backup and restore validation
         run: npm run test:client-restore
       - run: cargo test --manifest-path crates/finance-core/Cargo.toml
-      - run: npx expo export --platform web --output-dir "$RUNNER_TEMP/samfxbook-web"
-        working-directory: apps/client
-      - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/samfxbook-android"
-        working-directory: apps/client
-      - run: npx expo-doctor@1.21.9
-        working-directory: apps/client
+      - name: Build mobile-first Vite web app
+        run: npm run build --workspace @samfxbook/client
 
   database:
     runs-on: ubuntu-latest
