@@ -115,7 +115,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
           setWorkspaces([]); setWorkspaceId(null); onWorkspaceReady?.(null);
           return;
         }
-        if (await enforceMfa(value)) return;
+        if (await enforceMfa()) return;
         const rows = await loadUserWorkspaces(value.user.id);
         const selected = await chooseWorkspace(value.user.id, rows);
         if (!alive) return;
