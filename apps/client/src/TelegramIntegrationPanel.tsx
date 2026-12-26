@@ -3,7 +3,7 @@ import {Pressable,Text,TextInput,View} from "react-native";
 import type {JournalTrade} from "./storage.types";
 import {getSupabase} from "./supabase";
 
-type Action="save"|"status"|"delete"|"test"|"summary"|"schedule_get"|"schedule_save"|"schedule_pause"|"schedule_history";
+type Action="save"|"status"|"delete"|"test"|"summary"|"schedule_get"|"schedule_save"|"schedule_pause"|"schedule_delete"|"schedule_history";
 type Delivery={id:string;status:string;error_code:string|null;scheduled_at:string;sent_at:string|null;local_run_date:string;telegram_message_id:number|null};
 const days=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6],["Sun",7]] as const;
 
@@ -43,6 +43,7 @@ export default function TelegramIntegrationPanel({workspaceId,trades}:{workspace
     setNotice(s?"Saved schedule loaded.":"No scheduled summary is configured.");
    }else if(action==="schedule_save"){setScheduleEnabled(true);setNotice("Scheduled summary enabled. It will use your saved Telegram connection and database journal counts.");}
    else if(action==="schedule_pause"){setScheduleEnabled(false);setNotice("Scheduled summary paused. No future automatic messages will be queued.");}
+   else if(action==="schedule_delete"){setScheduleEnabled(false);setHistory([]);setNotice(data?.deleted?"Schedule deleted. Existing delivery history is retained.":"No active schedule was found.");}
    else if(action==="schedule_history"){setHistory(Array.isArray(data?.history)?data.history:[]);setNotice("Delivery history refreshed.");}
   }catch(error){setNotice(error instanceof Error?error.message:"Telegram integration is unavailable.");}
   finally{setBusy(false);}
@@ -85,6 +86,7 @@ export default function TelegramIntegrationPanel({workspaceId,trades}:{workspace
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:9}}>
    {button("Enable / save schedule","schedule_save","#28533f",!connected)}
    {button("Pause schedule","schedule_pause","#633b42",!scheduleEnabled)}
+   {button("Delete schedule","schedule_delete","#633b42",!scheduleEnabled)}
    {button("Load schedule","schedule_get","#35445a")}
    {button("Delivery history","schedule_history","#35445a")}
   </View>
