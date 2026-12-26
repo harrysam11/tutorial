@@ -4,7 +4,7 @@ Integrations are optional. The journal, analytics, calendar CSV import and rules
 
 ## Economic calendar
 
-- Import a CSV directly in the app. Supported columns include `date` or `time`, `event` or `title`, and optional `currency`, `country`, `impact`, `actual`, `estimate` and `previous`.
+- Import a CSV directly in the app. Supported columns include `date` or `time`, `event` or `title`, and optional `currency`, `country`, `impact`, `actual`, `estimate` and `previous`. Include `Z` or an explicit UTC offset in CSV timestamps; ambiguous timezone-free CSV times are rejected. FMP timestamps are interpreted as UTC as documented by FMP.
 - CSV events are cached on the current device with AsyncStorage. They are not uploaded to Supabase, included in trade sync, or added to encrypted journal backups.
 - An optional FMP adapter fetches up to 90 days through the `economic-calendar` Edge Function. It returns event times in UTC and limits responses to 5,000 rows.
 - Configure `FMP_API_KEY` as a Supabase Edge Function secret to enable the provider. FMP documents the endpoint at https://site.financialmodelingprep.com/developer/docs/stable/economics-calendar. Its free plan documentation does not clearly guarantee this endpoint for every account; provider entitlement errors are surfaced without exposing the key. The app never calls FMP directly from the browser.
