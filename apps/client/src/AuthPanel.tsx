@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
-import { createPersonalWorkspace, currentSession, getSupabase, onSessionChange, requestPasswordReset, signInWithPassword, signOut, updateAccountPassword } from "./supabase";
+import { beginTotpEnrollment, createPersonalWorkspace, currentSession, getMfaAssurance, getSupabase, getTotpFactors, onSessionChange, removeTotpFactor, requestPasswordReset, signInWithPassword, signOut, updateAccountPassword, verifyTotpChallenge, verifyTotpEnrollment } from "./supabase";
 
 type WorkspaceOption = { id: string; name: string };
 const ACTIVE_WORKSPACE_KEY = "samfxbook.active-workspace:";
@@ -43,11 +43,19 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [configured,setConfigured]=useState(true);
+  const [mfaRequired,setMfaRequired]=useState(false);
+  const [mfaFactorId,setMfaFactorId]=useState("");
+  const [mfaChallengeId,setMfaChallengeId]=useState("");
+  const [mfaCode,setMfaCode]=useState("");
+  const [mfaEnrollId,setMfaEnrollId]=useState("");
+  const [mfaEnrollSecret,setMfaEnrollSecret]=useState("");
+  const [mfaEnrollUri,setMfaEnrollUri]=useState("");
+  const [mfaFactors,setMfaFactors]=useState<Array<{id:string;status:"verified"|"unverified";friendly_name?:string|null}>>([]);
 
   async function applySession(value: Session | null) {
     setSession(value);
     if(!value){
-      setWorkspaces([]);setWorkspaceId(null);onWorkspaceReady?.(null);return;
+      setMfaRequired(false);setMfaFactorId("");setMfaChallengeId("");setMfaEnrollId("");setMfaEnrollSecret("");setMfaFactors([]);\n      setWorkspaces([]);setWorkspaceId(null);onWorkspaceReady?.(null);return;
     }
     const rows=await loadUserWorkspaces(value.user.id);
     const selected=await chooseWorkspace(value.user.id,rows);
@@ -64,7 +72,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
         const rows=await loadUserWorkspaces(value.user.id);
         const selected=await chooseWorkspace(value.user.id,rows);
         if(!alive)return;
-        setWorkspaces(rows);setWorkspaceId(selected);onWorkspaceReady?.(selected);
+        setWorkspaces(rows);setWorkspaceId(selected);onWorkspaceReady?.(selected);\n        void refreshMfaFactors().catch(()=>undefined);
       }catch(error){if(alive)setNotice(error instanceof Error?error.message:"Unable to load workspaces.");}
     };
     try{
@@ -87,7 +95,20 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
     <Text style={{color:"#f4f7fb",fontSize:16,fontWeight:"800"}}>Cloud account (optional)</Text>
     <Text style={{color:"#9aacc1",fontSize:11,lineHeight:16,marginTop:5}}>Your journal stays local-first. Sign in only when you want to sync across devices.</Text>
     {!configured ? <Text style={{color:"#e7bd7b",fontSize:11,lineHeight:16,marginTop:10}}>Configure the public Supabase URL and publishable key to enable account sign-in. No secret key belongs in this app.</Text> :
-    session ? <>
+    mfaRequired ? <>
+      <Text style={{color:"#f4f7fb",fontSize:14,fontWeight:"800",marginTop:14}}>Two-factor verification required</Text>
+      <Text style={{color:"#9aacc1",fontSize:11,lineHeight:16,marginTop:6}}>Enter the current six-digit code from your authenticator app. Your workspace and cloud sync remain locked until verification succeeds.</Text>
+      <TextInput value={mfaCode} onChangeText={setMfaCode} keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" placeholder="123456" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:12,marginTop:12,letterSpacing:5}}/>
+      <Pressable disabled={busy||mfaCode.replace(/\\s/g,"").length!==6} onPress={()=>run(async()=>{
+        await verifyTotpChallenge(mfaFactorId,mfaChallengeId,mfaCode);
+        setMfaRequired(false);setMfaCode("");
+        const latest=await currentSession();if(!latest)throw new Error("Your session expired. Sign in again.");
+        await applySession(latest);
+      })} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:10,opacity:busy||mfaCode.replace(/\\s/g,"").length!==6?0.55:1}}>
+        <Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{busy?"Verifying…":"Verify and unlock workspace"}</Text>
+      </Pressable>
+      <Pressable disabled={busy} onPress={()=>run(async()=>{await signOut();setSession(null);setMfaRequired(false);setMfaCode("");})} style={{padding:10,alignItems:"center"}}><Text style={{color:"#efaaaa",fontSize:11,fontWeight:"700"}}>Cancel and sign out</Text></Pressable>
+    </> : session ? <>
       <Text style={{color:"#c5d5e6",fontSize:12,marginTop:12}}>Signed in as {session.user.email ?? session.user.id}</Text>
       <Text style={{color:"#b8c5d5",fontSize:11,fontWeight:"700",marginTop:13,marginBottom:7}}>Select active workspace</Text>
       {workspaces.length===0 ? <Text style={{color:"#e7bd7b",fontSize:11}}>No workspace yet. Create one below.</Text> : workspaces.map(row=>
@@ -102,6 +123,26 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
           <Text selectable style={{color:"#8fa7c1",fontSize:9,marginTop:3}}>{row.id}</Text>
         </Pressable>
       )}
+      <View style={{borderTopWidth:1,borderTopColor:"#26384e",marginTop:12,paddingTop:12}}>
+        <Text style={{color:"#b8c5d5",fontSize:11,fontWeight:"800"}}>Authenticator-based two-factor authentication</Text>
+        <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:4}}>TOTP is enforced at sign-in whenever a verified factor is registered. Keep recovery options for your authenticator account.</Text>
+        {mfaFactors.filter(item=>item.status==="verified").map(item=><View key={item.id} style={{marginTop:8}}>
+          <Text style={{color:"#a9d4b5",fontSize:10}}>Verified authenticator · {item.friendly_name||"TOTP"}</Text>
+          <Pressable disabled={busy} onPress={()=>run(async()=>{await removeTotpFactor(item.id);await refreshMfaFactors();setNotice("Authenticator removed. Future sign-ins will no longer require this factor.");})} style={{padding:8,alignItems:"flex-start"}}><Text style={{color:"#efaaaa",fontSize:10}}>Remove authenticator</Text></Pressable>
+        </View>)}
+        {!mfaEnrollId ? <Pressable disabled={busy||mfaFactors.some(item=>item.status==="verified")} onPress={()=>run(async()=>{const setup=await beginTotpEnrollment();setMfaEnrollId(setup.id);setMfaEnrollSecret(setup.secret);setMfaEnrollUri(setup.uri);})} style={{backgroundColor:"#23476a",padding:10,borderRadius:9,alignItems:"center",marginTop:9,opacity:busy||mfaFactors.some(item=>item.status==="verified")?0.55:1}}>
+          <Text style={{color:"#e5f3ff",fontWeight:"800",fontSize:11}}>Set up authenticator app</Text>
+        </Pressable> : <>
+          <Text style={{color:"#d5e4f2",fontSize:10,lineHeight:15,marginTop:10}}>Add this account manually in your authenticator app using the secret below. The QR provisioning URI is available for compatible apps.</Text>
+          <Text selectable style={{color:"#f4f7fb",fontSize:12,letterSpacing:1,backgroundColor:"#0b1524",padding:10,borderRadius:8,marginTop:7}}>{mfaEnrollSecret}</Text>
+          <Text selectable style={{color:"#8fa0b5",fontSize:9,marginTop:5}}>{mfaEnrollUri}</Text>
+          <TextInput value={mfaCode} onChangeText={setMfaCode} keyboardType="number-pad" maxLength={6} placeholder="Enter authenticator code" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:10,marginTop:8}}/>
+          <Pressable disabled={busy||mfaCode.replace(/\\s/g,"").length!==6} onPress={()=>run(async()=>{await verifyTotpEnrollment(mfaEnrollId,mfaCode);setMfaEnrollId("");setMfaEnrollSecret("");setMfaEnrollUri("");setMfaCode("");await refreshMfaFactors();setNotice("Authenticator verified and enabled. Future sign-ins require its code.");})} style={{backgroundColor:"#28735d",padding:10,borderRadius:9,alignItems:"center",marginTop:8,opacity:busy||mfaCode.replace(/\\s/g,"").length!==6?0.55:1}}>
+            <Text style={{color:"#fff",fontWeight:"800",fontSize:11}}>Verify and enable MFA</Text>
+          </Pressable>
+          <Pressable onPress={()=>{setMfaEnrollId("");setMfaEnrollSecret("");setMfaEnrollUri("");setMfaCode("");}} style={{padding:8,alignItems:"center"}}><Text style={{color:"#9fc9e9",fontSize:10}}>Cancel setup</Text></Pressable>
+        </>}
+      </View>
       {changePasswordMode ? <>
         <Text style={{color:"#b8c5d5",fontSize:11,fontWeight:"700",marginTop:13,marginBottom:7}}>New password · minimum 12 characters</Text>
         <TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry autoComplete="new-password" placeholder="New password" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:10,marginTop:5}}/>
