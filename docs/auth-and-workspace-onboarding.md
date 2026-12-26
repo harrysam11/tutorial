@@ -8,11 +8,11 @@ Copy `apps/client/.env.example` to `apps/client/.env` for local development and 
 
 These are public client configuration values. Never use an `sb_secret_*` or `service_role` key in a mobile/web build, repository, or Expo public environment variable. The app refuses secret-style keys and does not include a privileged server credential.
 
-The client uses Supabase Auth password sign-in, persisted sessions (browser localStorage on web; AsyncStorage on Android), automatic token refresh and PKCE on web. The optional cloud panel does not block the local journal.
+The client uses Supabase Auth password sign-in, persisted sessions (browser localStorage on web; Expo SecureStore backed by Android Keystore on Android, with one-way migration from legacy AsyncStorage only after a successful protected write), automatic token refresh and PKCE on web. The optional cloud panel does not block the local journal. Web localStorage remains accessible to same-origin JavaScript; this is not an HttpOnly-cookie architecture.
 
 ## User provisioning
 
-The app intentionally exposes sign-in only; it does not offer public sign-up. Provision users through the Supabase Auth dashboard/invitation process after reviewing the intended access policy. The project's public-signup setting has not been independently verified in the dashboard and must be checked before production launch.
+The app intentionally exposes sign-in only; it does not offer public sign-up. Provision users through the Supabase Auth dashboard/invitation process after reviewing the intended access policy. The app does not expose public sign-up. The hosted project's public-signup setting still needs independent dashboard verification. Configure Supabase Auth Site URL and redirect allow-list to include the production SamFXBook domain before relying on recovery emails; ensure the email provider and templates are enabled. Password recovery email requests and authenticated password updates are now exposed in the client. Recovery delivery and redirect behavior still require a real inbox/browser verification.
 
 ## Workspace onboarding
 
@@ -31,5 +31,5 @@ The client does not infer contract multipliers, lot sizes, pip/tick values or FX
 - Cloud push and pull are implemented, but no real authenticated user or two-workspace integration test has been run as part of this change.
 - Conflict counts are shown; a full record comparison and user-controlled resolution UI is still required.
 - The simplified legacy trade model does not yet cover all fees, partial fills, full execution history, notes/strategies, or close timestamps.
-- Password reset, MFA, invite UX, role management and account deletion are not implemented.
+- Password reset request and signed-in password update flows are implemented in the client; actual email delivery and redirect behavior remain unverified until tested with a real account. TOTP MFA enrollment/challenge/verification, invite UX, role-management UX and account deletion are not implemented.
 - Local journal remains available while signed out/offline. Supabase session persistence does not make trade data sync automatically; the user must explicitly map records and initiate sync.
