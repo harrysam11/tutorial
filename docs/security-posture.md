@@ -16,7 +16,7 @@ The active production project is `SamFXBook` in `ap-south-1`. The privilege-hard
 
 The FK index migration added seven covering indexes for the foreign keys previously reported by the performance advisor. A subsequent advisor run no longer reported `unindexed_foreign_keys`; it reported only unused-index informational notices, which are not treated as errors on a low-traffic project.
 
-**Migration-history drift remains a release gate.** The hosted migration ledger currently records the four initial migrations plus the two production hardening migrations. The repository contains additional committed migrations that are not represented in the hosted ledger. The live catalog may already contain some corresponding schema changes, but the history must be reconciled against the actual schema before any further migration or reset. Do not run `db reset`, blindly replay committed migrations, or assume the hosted schema is identical to a clean local bootstrap.
+**Migration-history drift remains a release gate.** The hosted migration ledger currently records the four initial migrations plus the two production hardening migrations. The repository contains additional committed migrations that are not represented in the hosted ledger. The live catalog may already contain some corresponding schema changes, but the history must be reconciled against the actual schema before any further production migration or reset. Do not run `db reset`, blindly replay committed migrations, or assume the hosted schema is identical to a clean local bootstrap.
 
 ## Verified in the disposable integration-test project
 
@@ -54,7 +54,7 @@ Run supabase/tests/security_privileges.sql against a disposable/staging project 
 
 - The client SDK declaration is updated to Expo SDK 58 patch `~58.1.5` and Supabase JS `2.121.0`; React Native remains on the SDK 58-compatible `0.88.2` line.
 - CI now uses Node.js `24.24.0`, `actions/checkout@v5`, `actions/setup-node@v5`, and Supabase CLI `3.8.0`. Node.js 24.24.0 is the December 9, 2026 Node security release; Supabase CLI 3.8.0 is the December 22, 2026 stable CLI release.
-- The latest fully green CI run on the patched branch reported **0 npm audit findings** and passed npm ci, TypeScript, Vitest, backup/restore validation, Rust tests, Expo web/Android exports, Expo Doctor (20/20), fresh local Supabase migration bootstrap, Auth-issued JWT HTTP integration, RLS privilege assertions and workspace-isolation/sync tests.
+- An earlier fully green CI run on the patched branch reported **0 npm audit findings** and passed npm ci, TypeScript, Vitest, backup/restore validation, Rust tests, Expo web/Android exports, Expo Doctor (20/20), fresh local Supabase migration bootstrap, Auth-issued JWT HTTP integration, RLS privilege assertions and workspace-isolation/sync tests. The current main-commit rerun is tracked separately above; do not conflate its still-running database job with that earlier result.
 - A committed npm lockfile now pins the resolved workspace dependency graph; CI installs with `npm ci` and retains read-only repository permissions.
 - The SheetJS dependency still uses a direct CDN tarball URL rather than a registry version. Its resolved integrity is recorded in package-lock.json, but provenance and update policy remain a supply-chain exception to review.
 
