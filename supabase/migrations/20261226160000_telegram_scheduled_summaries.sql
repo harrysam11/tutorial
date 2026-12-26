@@ -141,7 +141,7 @@ begin
   if p_timestamp is null or abs(extract(epoch from clock_timestamp())::bigint-p_timestamp)>180 then return false; end if;
   select decrypted_secret into v_secret from vault.decrypted_secrets where name='telegram_scheduler_hmac_secret';
   if v_secret is null then return false; end if;
-  v_expected:=encode(extensions.hmac(convert_to(p_timestamp::text||'.'||p_nonce::text,'UTF8'),v_secret,'sha256'),'hex');
+  v_expected:=encode(extensions.hmac(convert_to(p_timestamp::text||'.'||p_nonce::text,'UTF8'),convert_to(v_secret,'UTF8'),'sha256'),'hex');
   if p_signature is null or lower(p_signature)<>v_expected then return false; end if;
   delete from private.telegram_scheduler_nonces where created_at<now()-interval '10 minutes';
   insert into private.telegram_scheduler_nonces(nonce) values(p_nonce) on conflict do nothing;
