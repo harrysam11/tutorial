@@ -64,6 +64,22 @@ function validateTrades(value: unknown): JournalTrade[] {
     const emotion = optionalText(row.emotion, "emotion", 32);
     const notes = optionalText(row.notes, "review notes", 5000);
     const lesson = optionalText(row.lesson, "lesson", 2000);
+    const maxFavorablePrice = optionalText(row.maxFavorablePrice, "maximum favorable price", MAX_DECIMAL_CHARS);
+    const maxAdversePrice = optionalText(row.maxAdversePrice, "maximum adverse price", MAX_DECIMAL_CHARS);
+    for (const [label, value] of [["maximum favorable price", maxFavorablePrice], ["maximum adverse price", maxAdversePrice]] as const) {
+      if (value !== undefined && !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(value)) throw new Error("Invalid " + label + " in trade row " + (index + 1) + ".");
+    }
+    const disciplineScore = row.disciplineScore;
+    if (disciplineScore !== undefined && (!Number.isInteger(disciplineScore) || Number(disciplineScore) < 1 || Number(disciplineScore) > 5)) {
+      throw new Error("Discipline score must be an integer from 1 to 5 in trade row " + (index + 1) + ".");
+    }
+    let ruleViolations: string[] | undefined;
+    if (row.ruleViolations !== undefined) {
+      if (!Array.isArray(row.ruleViolations) || row.ruleViolations.length > 20 || row.ruleViolations.some(value => typeof value !== "string" || value.length > 80)) {
+        throw new Error("Invalid rule violations in trade row " + (index + 1) + ".");
+      }
+      ruleViolations = row.ruleViolations as string[];
+    }
     let confluences: string[] | undefined;
     if (row.confluences !== undefined) {
       if (!Array.isArray(row.confluences) || row.confluences.length > 20 ||
@@ -106,6 +122,10 @@ function validateTrades(value: unknown): JournalTrade[] {
       ...(emotion !== undefined ? { emotion } : {}),
       ...(notes !== undefined ? { notes } : {}),
       ...(lesson !== undefined ? { lesson } : {}),
+      ...(disciplineScore !== undefined ? { disciplineScore: Number(disciplineScore) } : {}),
+      ...(ruleViolations !== undefined ? { ruleViolations } : {}),
+      ...(maxFavorablePrice !== undefined ? { maxFavorablePrice } : {}),
+      ...(maxAdversePrice !== undefined ? { maxAdversePrice } : {}),
       ...(importMetadata !== undefined ? { importMetadata } : {})
     };
   });
