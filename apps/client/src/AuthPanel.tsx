@@ -3,6 +3,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
 import { beginTotpEnrollment, createPersonalWorkspace, currentSession, getMfaAssurance, getSupabase, getTotpFactors, onSessionChange, removeTotpFactor, requestPasswordReset, signInWithPassword, signOut, updateAccountPassword, verifyTotpChallenge, verifyTotpEnrollment } from "./supabase";
+import WorkspaceMembersPanel from "./WorkspaceMembersPanel";
 
 type WorkspaceOption = { id: string; name: string };
 const ACTIVE_WORKSPACE_KEY = "samfxbook.active-workspace:";
@@ -177,6 +178,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
           <Text selectable style={{color:"#8fa7c1",fontSize:9,marginTop:3}}>{row.id}</Text>
         </Pressable>
       )}
+      <WorkspaceMembersPanel workspaceId={workspaceId} />
       <View style={{borderTopWidth:1,borderTopColor:"#26384e",marginTop:12,paddingTop:12}}>
         <Text style={{color:"#b8c5d5",fontSize:11,fontWeight:"800"}}>Authenticator-based two-factor authentication</Text>
         <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:4}}>TOTP is enforced at sign-in whenever a verified factor is registered. Keep recovery options for your authenticator account.</Text>
