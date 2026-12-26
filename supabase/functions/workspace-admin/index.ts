@@ -16,7 +16,7 @@ function json(status: number, body: unknown) {
 
 const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   try {
-    const userId = ctx.userClaims?.sub;
+    const userId = ctx.userClaims?.id;
     if (!userId) return json(401, { error: "Sign in is required." });
     const admin = ctx.supabaseAdmin;
     const body = await req.json();
