@@ -10,17 +10,22 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
   const {data:hasMfa,error:mfaError}=await ctx.supabase.rpc("current_user_has_verified_mfa");if(mfaError)throw mfaError;
   if(hasMfa===true&&ctx.jwtClaims?.aal!=="aal2")return json(403,{error:"Complete authenticator verification before using integrations."});
   const {data:member,error:memberError}=await ctx.supabaseAdmin.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",userId).maybeSingle();
-  if(memberError)throw memberError;if(member?.role!=="owner")return json(403,{error:"Only the workspace owner can configure or test Telegram delivery."});
-  const token=Deno.env.get("TELEGRAM_BOT_TOKEN"),chatId=Deno.env.get("TELEGRAM_CHAT_ID");
-  const configured=Boolean(token&&chatId&&/^\d+:[A-Za-z0-9_-]{20,}$/.test(token));
-  if(body?.action==="status")return json(200,{configured});
-  if(body?.action!=="test")return json(400,{error:"Unsupported Telegram action."});
-  if(!configured)return json(503,{configured:false,error:"Telegram is not configured. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to Supabase Edge Function secrets."});
-  const response=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:"SamFXBook connection test successful. No trade or account data was included."}),signal:AbortSignal.timeout(10000)});
+  if(memberError)throw memberError;if(!member)return json(403,{error:"Workspace membership is required."});
+  const token=typeof body.bot_token==="string"?body.bot_token.trim():"",chatId=typeof body.chat_id==="string"?body.chat_id.trim():"";
+  if(!/^\d{5,15}:[A-Za-z0-9_-]{20,}$/.test(token)||! /^-?\d{5,20}$/.test(chatId))return json(400,{error:"Enter a valid Telegram bot token and numeric destination chat ID."});
+  if(body.action!=="test"&&body.action!=="summary")return json(400,{error:"Unsupported Telegram action."});
+  let message="SamFXBook connection test successful. No trade or account data was included.";
+  if(body.action==="summary"){
+   const s=body.summary;
+   const valid=(v:unknown)=>Number.isInteger(v)&&v>=0&&v<=1000000;
+   if(!s||!valid(s.totalTrades)||!valid(s.closedTrades)||!valid(s.wins)||!valid(s.losses)||!valid(s.breakeven)||!valid(s.openTrades)||s.closedTrades>s.totalTrades||s.wins+s.losses+s.breakeven>s.closedTrades)return json(400,{error:"The supplied journal summary is invalid."});
+   message=["SamFXBook journal summary","Total trades: "+s.totalTrades,"Closed: "+s.closedTrades+" · Open: "+s.openTrades,"Directional wins: "+s.wins+" · Losses: "+s.losses+" · Breakeven: "+s.breakeven,"This is a journal count summary, not monetary P&L or a trading recommendation."].join("\n");
+  }
+  const response=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:message}),signal:AbortSignal.timeout(10000)});
   const result=await response.json().catch(()=>null);
   if(response.status===429)return json(429,{error:"Telegram rate limit reached. Try again later."});
-  if(!response.ok||result?.ok!==true)return json(502,{error:"Telegram rejected the test message. Verify the bot token, chat ID and that the bot can message the destination."});
-  return json(200,{configured:true,sent:true,message_id:result.result?.message_id??null});
+  if(!response.ok||result?.ok!==true)return json(502,{error:"Telegram rejected the request. Verify the bot token, chat ID and that the bot can message the destination."});
+  return json(200,{sent:true,kind:body.action,message_id:result.result?.message_id??null});
  }catch(error){console.error("telegram-notify failed",error);return json(500,{error:"Telegram delivery failed. Try again later."});}
 });
 Deno.serve(req=>req.method==="OPTIONS"?new Response("ok",{headers}):req.method!=="POST"?json(405,{error:"Method not allowed."}):handler(req));
