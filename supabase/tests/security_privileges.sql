@@ -97,4 +97,46 @@ begin
     raise exception 'Security check failed: service role must execute Telegram Vault RPCs';
   end if;
 end;
+
+  if not exists (
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname='telegram_summary_schedules' and c.relrowsecurity
+  ) or not exists (
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname='telegram_summary_deliveries' and c.relrowsecurity
+  ) then
+    raise exception 'Security check failed: scheduled Telegram tables must have RLS enabled';
+  end if;
+  if has_table_privilege('anon','public.telegram_summary_schedules','select')
+     or has_table_privilege('authenticated','public.telegram_summary_schedules','select')
+     or has_table_privilege('anon','public.telegram_summary_deliveries','select')
+     or has_table_privilege('authenticated','public.telegram_summary_deliveries','select') then
+    raise exception 'Security check failed: client roles must not directly read Telegram schedule or delivery tables';
+  end if;
+  if not has_table_privilege('service_role','public.telegram_summary_schedules','select')
+     or not has_table_privilege('service_role','public.telegram_summary_schedules','insert')
+     or not has_table_privilege('service_role','public.telegram_summary_deliveries','select')
+     or not has_table_privilege('service_role','public.telegram_summary_deliveries','insert') then
+    raise exception 'Security check failed: service role requires server-only schedule and delivery access';
+  end if;
+  if has_function_privilege('anon','public.claim_due_telegram_summaries()','execute')
+     or has_function_privilege('authenticated','public.claim_due_telegram_summaries()','execute')
+     or has_function_privilege('anon','public.verify_telegram_scheduler_request(bigint,uuid,text)','execute')
+     or has_function_privilege('authenticated','public.verify_telegram_scheduler_request(bigint,uuid,text)','execute')
+     or has_function_privilege('anon','public.complete_telegram_summary_delivery(uuid,text,bigint,text)','execute')
+     or has_function_privilege('authenticated','public.complete_telegram_summary_delivery(uuid,text,bigint,text)','execute') then
+    raise exception 'Security check failed: scheduler worker RPCs must be service-role only';
+  end if;
+  if not has_function_privilege('service_role','public.claim_due_telegram_summaries()','execute')
+     or not has_function_privilege('service_role','public.verify_telegram_scheduler_request(bigint,uuid,text)','execute')
+     or not has_function_privilege('service_role','public.complete_telegram_summary_delivery(uuid,text,bigint,text)','execute') then
+    raise exception 'Security check failed: service role cannot execute scheduler worker RPCs';
+  end if;
+  if not exists(select 1 from pg_extension where extname='pg_cron')
+     or not exists(select 1 from pg_extension where extname='pg_net') then
+    raise exception 'Scheduler extensions are not installed';
+  end if;
+  if not exists(select 1 from cron.job where jobname='telegram-summary-scheduler') then
+    raise exception 'Telegram summary cron job is missing';
+  end if;
 $security$;
