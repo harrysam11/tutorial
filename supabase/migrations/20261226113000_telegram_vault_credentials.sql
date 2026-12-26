@@ -147,12 +147,12 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $cleanup$
 begin
   delete from vault.secrets where id = old.vault_secret_id;
   return old;
 end;
-$;
+$cleanup$;
 
 revoke all on function private.delete_telegram_vault_secret_on_connection_delete() from public, anon, authenticated;
 drop trigger if exists telegram_connection_secret_cleanup on public.telegram_connections;
