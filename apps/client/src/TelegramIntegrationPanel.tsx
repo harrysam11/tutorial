@@ -13,7 +13,7 @@ export default function TelegramIntegrationPanel({workspaceId,trades}:{workspace
  const [frequency,setFrequency]=useState<"daily"|"weekly">("daily"),[weekday,setWeekday]=useState(1);
  const [sendTime,setSendTime]=useState("09:00");
  const [timezone,setTimezone]=useState(()=>Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC");
- const [scheduleEnabled,setScheduleEnabled]=useState(false),[history,setHistory]=useState<Delivery[]>([]);
+ const [scheduleEnabled,setScheduleEnabled]=useState(false),[scheduleConfigured,setScheduleConfigured]=useState(false),[history,setHistory]=useState<Delivery[]>([]);
 
  async function invoke(action:Action){
   if(!workspaceId){setNotice("Sign in and select a workspace first.");return;}
@@ -34,16 +34,16 @@ export default function TelegramIntegrationPanel({workspaceId,trades}:{workspace
    if(error)throw new Error(error.message||"Telegram request failed.");if(data?.error)throw new Error(String(data.error));
    if(action==="save"){setConnected(true);setBotToken("");setNotice("Credentials saved in encrypted Supabase Vault. The bot token was cleared from this screen.");}
    else if(action==="status"){setConnected(data?.connected===true);if(data?.chat_id)setChatId(String(data.chat_id));setNotice(data?.connected?"Telegram credentials are saved. The bot token is never returned to this app.":"No saved Telegram credentials found.");}
-   else if(action==="delete"){setConnected(false);setBotToken("");setChatId("");setScheduleEnabled(false);setNotice(data?.deleted?"Saved Telegram credentials deleted. Any scheduled summary was automatically paused.":"No saved credentials were found.");}
+   else if(action==="delete"){setConnected(false);setBotToken("");setChatId("");setScheduleEnabled(false);setScheduleConfigured(false);setNotice(data?.deleted?"Saved Telegram credentials deleted. Any scheduled summary was automatically paused.":"No saved credentials were found.");}
    else if(action==="test")setNotice("Telegram test message sent. No journal data was included.");
    else if(action==="summary")setNotice("Manual journal summary sent. Only aggregate counts and directional outcomes were shared.");
    else if(action==="schedule_get"){
-    const s=data?.schedule;if(s){setFrequency(s.frequency==="weekly"?"weekly":"daily");if(s.weekday)setWeekday(Number(s.weekday));setSendTime(String(s.send_time||"09:00").slice(0,5));setTimezone(String(s.timezone||timezone));setScheduleEnabled(s.enabled===true);}
-    else setScheduleEnabled(false);
+    const s=data?.schedule;if(s){setFrequency(s.frequency==="weekly"?"weekly":"daily");if(s.weekday)setWeekday(Number(s.weekday));setSendTime(String(s.send_time||"09:00").slice(0,5));setTimezone(String(s.timezone||timezone));setScheduleEnabled(s.enabled===true);setScheduleConfigured(true);}
+    else {setScheduleEnabled(false);setScheduleConfigured(false);}
     setNotice(s?"Saved schedule loaded.":"No scheduled summary is configured.");
-   }else if(action==="schedule_save"){setScheduleEnabled(true);setNotice("Scheduled summary enabled. It will use your saved Telegram connection and database journal counts.");}
+   }else if(action==="schedule_save"){setScheduleEnabled(true);setScheduleConfigured(true);setNotice("Scheduled summary enabled. It will use your saved Telegram connection and database journal counts.");}
    else if(action==="schedule_pause"){setScheduleEnabled(false);setNotice("Scheduled summary paused. No future automatic messages will be queued.");}
-   else if(action==="schedule_delete"){setScheduleEnabled(false);setHistory([]);setNotice(data?.deleted?"Schedule deleted. Existing delivery history is retained.":"No active schedule was found.");}
+   else if(action==="schedule_delete"){setScheduleEnabled(false);setScheduleConfigured(false);setNotice(data?.deleted?"Schedule deleted. Existing delivery history is retained.":"No active schedule was found.");}
    else if(action==="schedule_history"){setHistory(Array.isArray(data?.history)?data.history:[]);setNotice("Delivery history refreshed.");}
   }catch(error){setNotice(error instanceof Error?error.message:"Telegram integration is unavailable.");}
   finally{setBusy(false);}
@@ -86,7 +86,7 @@ export default function TelegramIntegrationPanel({workspaceId,trades}:{workspace
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:9}}>
    {button("Enable / save schedule","schedule_save","#28533f",!connected)}
    {button("Pause schedule","schedule_pause","#633b42",!scheduleEnabled)}
-   {button("Delete schedule","schedule_delete","#633b42",!scheduleEnabled)}
+   {button("Delete schedule","schedule_delete","#633b42",!scheduleConfigured)}
    {button("Load schedule","schedule_get","#35445a")}
    {button("Delivery history","schedule_history","#35445a")}
   </View>
