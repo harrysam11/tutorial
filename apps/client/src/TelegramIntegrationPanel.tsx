@@ -34,7 +34,7 @@ export default function TelegramIntegrationPanel({workspaceId,trades}:{workspace
    if(error)throw new Error(error.message||"Telegram request failed.");if(data?.error)throw new Error(String(data.error));
    if(action==="save"){setConnected(true);setBotToken("");setNotice("Credentials saved in encrypted Supabase Vault. The bot token was cleared from this screen.");}
    else if(action==="status"){setConnected(data?.connected===true);if(data?.chat_id)setChatId(String(data.chat_id));setNotice(data?.connected?"Telegram credentials are saved. The bot token is never returned to this app.":"No saved Telegram credentials found.");}
-   else if(action==="delete"){setConnected(false);setBotToken("");setChatId("");setScheduleEnabled(false);setScheduleConfigured(false);setNotice(data?.deleted?"Saved Telegram credentials deleted. Any scheduled summary was automatically paused.":"No saved credentials were found.");}
+   else if(action==="delete"){setConnected(false);setBotToken("");setChatId("");setScheduleEnabled(false);setNotice(data?.deleted?"Saved Telegram credentials deleted. Any scheduled summary was automatically paused.":"No saved credentials were found.");}
    else if(action==="test")setNotice("Telegram test message sent. No journal data was included.");
    else if(action==="summary")setNotice("Manual journal summary sent. Only aggregate counts and directional outcomes were shared.");
    else if(action==="schedule_get"){
