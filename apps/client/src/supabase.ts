@@ -106,3 +106,39 @@ export async function createPersonalWorkspace(name = "My Workspace"): Promise<st
   if (typeof data !== "string") throw new Error("Workspace creation returned an invalid identifier.");
   return data;
 }
+
+export type TotpFactor = { id: string; status: "verified" | "unverified"; friendly_name?: string | null };
+export async function getTotpFactors(): Promise<TotpFactor[]> {
+  const { data, error } = await getSupabase().auth.mfa.listFactors();
+  if (error) throw new Error(error.message);
+  return (data.totp ?? []) as TotpFactor[];
+}
+export async function getMfaAssurance(): Promise<{ currentLevel: string | null; nextLevel: string | null }> {
+  const { data, error } = await getSupabase().auth.mfa.getAuthenticatorAssuranceLevel();
+  if (error) throw new Error(error.message);
+  return { currentLevel: data.currentLevel, nextLevel: data.nextLevel };
+}
+export async function beginTotpEnrollment(): Promise<{ id: string; secret: string; uri: string; qrCode: string }> {
+  const { data, error } = await getSupabase().auth.mfa.enroll({ factorType: "totp", friendlyName: "SamFXBook authenticator" });
+  if (error) throw new Error(error.message);
+  if (!data.id || !data.totp?.secret || !data.totp?.uri || !data.totp?.qr_code) throw new Error("Supabase did not return complete authenticator setup details.");
+  return { id: data.id, secret: data.totp.secret, uri: data.totp.uri, qrCode: data.totp.qr_code };
+}
+export async function verifyTotpEnrollment(factorId: string, code: string): Promise<void> {
+  const clean = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(clean)) throw new Error("Enter the six-digit code from your authenticator app.");
+  const { data: challenge, error: challengeError } = await getSupabase().auth.mfa.challenge({ factorId });
+  if (challengeError) throw new Error(challengeError.message);
+  const { error } = await getSupabase().auth.mfa.verify({ factorId, challengeId: challenge.id, code: clean });
+  if (error) throw new Error(error.message);
+}
+export async function verifyTotpChallenge(factorId: string, challengeId: string, code: string): Promise<void> {
+  const clean = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(clean)) throw new Error("Enter the six-digit code from your authenticator app.");
+  const { error } = await getSupabase().auth.mfa.verify({ factorId, challengeId, code: clean });
+  if (error) throw new Error(error.message);
+}
+export async function removeTotpFactor(factorId: string): Promise<void> {
+  const { error } = await getSupabase().auth.mfa.unenroll({ factorId });
+  if (error) throw new Error(error.message);
+}
