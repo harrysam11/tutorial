@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "start": "expo start",
-    "web": "npx --yes vite@6.4.1",
-    "dev": "npx --yes vite@6.4.1",
-    "build": "npx --yes vite@6.4.1 build",
-    "preview": "npx --yes vite@6.4.1 preview",
+    "web": "npx --yes vite@8.4.6",
+    "dev": "npx --yes vite@8.4.6",
+    "build": "npx --yes vite@8.4.6 build",
+    "preview": "npx --yes vite@8.4.6 preview",
     "android": "expo start --android",
     "typecheck": "tsc --noEmit"
   },
