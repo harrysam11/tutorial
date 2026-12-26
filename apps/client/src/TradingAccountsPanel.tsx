@@ -25,14 +25,18 @@ export default function TradingAccountsPanel({ workspaceId }: { workspaceId: str
   useEffect(() => {
     let active = true;
     if (!workspaceId) { setAccounts([]); return; }
-    getSupabase().from("trading_accounts")
-      .select("id,name,broker_label,account_type,base_currency,timezone")
-      .eq("workspace_id", workspaceId).order("created_at", { ascending: true })
-      .then(({ data, error }) => {
+    void (async () => {
+      try {
+        const { data, error } = await getSupabase().from("trading_accounts")
+          .select("id,name,broker_label,account_type,base_currency,timezone")
+          .eq("workspace_id", workspaceId).order("created_at", { ascending: true });
         if (!active) return;
         if (error) setNotice(error.message);
         else setAccounts((data ?? []) as Account[]);
-      }).catch(error => { if (active) setNotice(error instanceof Error ? error.message : "Could not load accounts."); });
+      } catch (error) {
+        if (active) setNotice(error instanceof Error ? error.message : "Could not load accounts.");
+      }
+    })();
     return () => { active = false; };
   }, [workspaceId]);
 
