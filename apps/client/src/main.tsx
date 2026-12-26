@@ -10,11 +10,3 @@ createRoot(root).render(
     <App />
   </React.StrictMode>
 );
-
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js").catch(() => {
-      // The journal remains usable online; the app reports offline-cache limitations.
-    });
-  });
-}
