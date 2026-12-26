@@ -75,6 +75,10 @@ export default function App() {
   const [reviewEmotion, setReviewEmotion] = useState("neutral");
   const [reviewNotes, setReviewNotes] = useState("");
   const [reviewLesson, setReviewLesson] = useState("");
+  const [disciplineScore, setDisciplineScore] = useState("3");
+  const [ruleViolations, setRuleViolations] = useState("");
+  const [maxFavorablePrice, setMaxFavorablePrice] = useState("");
+  const [maxAdversePrice, setMaxAdversePrice] = useState("");
 
   async function refreshTrades() {
     const [rows, fills] = await Promise.all([loadTrades(), loadExecutions()]);
@@ -147,7 +151,11 @@ export default function App() {
       ...(initialRiskAmount.trim() ? { initialRiskAmount: initialRiskAmount.trim(), initialRiskCurrency: initialRiskCurrency.trim().toUpperCase() } : {}),
       setup: reviewSetup.trim(),
       confluences: reviewConfluences.split(",").map(value => value.trim()).filter(Boolean).slice(0, 20),
-      emotion: reviewEmotion, notes: reviewNotes.trim(), lesson: reviewLesson.trim()
+      emotion: reviewEmotion, notes: reviewNotes.trim(), lesson: reviewLesson.trim(),
+      ...(disciplineScore.trim() ? { disciplineScore: Number(disciplineScore) } : {}),
+      ruleViolations: ruleViolations.split(",").map(value => value.trim()).filter(Boolean).slice(0, 20),
+      ...(maxFavorablePrice.trim() ? { maxFavorablePrice: maxFavorablePrice.trim() } : {}),
+      ...(maxAdversePrice.trim() ? { maxAdversePrice: maxAdversePrice.trim() } : {})
     };
     setSaving(true);
     try {
@@ -155,6 +163,7 @@ export default function App() {
       await refreshTrades();
       setEntry(""); setExit(""); setQuantity(""); setInitialRiskAmount(""); setInitialRiskCurrency("USD"); setEditingId(null);
       setReviewSetup(""); setReviewConfluences(""); setReviewEmotion("neutral"); setReviewNotes(""); setReviewLesson("");
+      setDisciplineScore("3"); setRuleViolations(""); setMaxFavorablePrice(""); setMaxAdversePrice("");
       setMessage("Saved locally on this device. Your entry remains available offline.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save this entry locally. Please try again.");
@@ -173,6 +182,9 @@ export default function App() {
     setInitialRiskAmount(trade.initialRiskAmount ?? ""); setInitialRiskCurrency(trade.initialRiskCurrency ?? "USD");
     setReviewSetup(trade.setup ?? ""); setReviewConfluences((trade.confluences ?? []).join(", "));
     setReviewEmotion(trade.emotion ?? "neutral"); setReviewNotes(trade.notes ?? ""); setReviewLesson(trade.lesson ?? "");
+    setDisciplineScore(trade.disciplineScore === undefined ? "" : String(trade.disciplineScore));
+    setRuleViolations((trade.ruleViolations ?? []).join(", "));
+    setMaxFavorablePrice(trade.maxFavorablePrice ?? ""); setMaxAdversePrice(trade.maxAdversePrice ?? "");
     setMessage("Editing a local copy. Save changes to update the journal.");
   }
 
@@ -375,6 +387,17 @@ export default function App() {
                 <Text style={[styles.segmentText, reviewEmotion === value && styles.segmentTextActive]}>{value}</Text>
               </Pressable>
             ))}
+          </View>
+          <Text style={styles.label}>Discipline score (1–5)</Text>
+          <View style={styles.segment}>
+            {(["1","2","3","4","5"] as const).map(value => <Pressable key={value} onPress={() => setDisciplineScore(value)} style={[styles.segmentButton, disciplineScore === value && styles.segmentActive]}><Text style={[styles.segmentText, disciplineScore === value && styles.segmentTextActive]}>{value}</Text></Pressable>)}
+          </View>
+          <Field label="Rule violations (comma-separated)" value={ruleViolations} onChangeText={setRuleViolations} placeholder="e.g. overtrading, early entry, moved stop" />
+          <Text style={styles.label}>Observed intratrade extremes (optional)</Text>
+          <Text style={styles.backupWarning}>Record actual highest favorable and lowest adverse traded prices from your chart. These are manual observations, not reconstructed market data.</Text>
+          <View style={styles.twoColumns}>
+            <View style={styles.column}><Field label="Maximum favorable price" value={maxFavorablePrice} onChangeText={setMaxFavorablePrice} placeholder="Observed high / low" keyboardType="decimal-pad" /></View>
+            <View style={styles.column}><Field label="Maximum adverse price" value={maxAdversePrice} onChangeText={setMaxAdversePrice} placeholder="Observed low / high" keyboardType="decimal-pad" /></View>
           </View>
           <Text style={styles.label}>Trade notes</Text>
           <TextInput multiline value={reviewNotes} onChangeText={setReviewNotes} placeholder="What did you see? Why did you take this trade?" placeholderTextColor="#7f8a9b" style={[styles.input, styles.reviewInput]} />
