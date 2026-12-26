@@ -14,7 +14,7 @@ const trades: JournalTrade[] = [{
   id: "trade-1", symbol: "XAUUSD", side: "Long", entry: "2650.50",
   exit: "2660.25", quantity: "0.10", createdAt: "2026-12-19T00:00:00.000Z",
   syncState: "pending", setup: "OTE continuation", confluences: ["Liquidity sweep", "CISD", "FVG"],
-  emotion: "disciplined", notes: "Waited for confirmation.", lesson: "Keep the invalidation beyond the sweep."
+  emotion: "disciplined", notes: "Waited for confirmation.", lesson: "Keep the invalidation beyond the sweep.", disciplineScore: 4, ruleViolations: ["early entry"], maxFavorablePrice: "2665.00", maxAdversePrice: "2648.00"
 }];
 const instrumentSpecs: ConfirmedInstrumentSpec[] = [{symbol:"XAUUSD",contractMultiplier:"100",quoteCurrency:"USD",accountCurrency:"USD",quoteToAccountRate:"1",confirmedByUser:true,confirmationSource:"Official contract specification",confirmedAt:"2026-12-19T00:00:00.000Z"}];
 const executions: TradeExecution[] = [{
@@ -69,6 +69,10 @@ describe("encrypted local backups", () => {
   });
 });
 
+describe("encrypted psychology and excursion backup",()=>{
+ it("round trips discipline, violations and observed excursion prices",async()=>{const backup=await createEncryptedBackup(trades,"correct horse battery staple");const restored=await openEncryptedBackup(backup,"correct horse battery staple");expect(restored.trades[0]).toMatchObject({disciplineScore:4,ruleViolations:["early entry"],maxFavorablePrice:"2665.00",maxAdversePrice:"2648.00"});});
+ it("rejects an out-of-range discipline score",async()=>{await expect(createEncryptedBackup([{...trades[0]!,disciplineScore:8}],"correct horse battery staple")).rejects.toThrow("Discipline score");});
+});
 describe("encrypted instrument specification backup",()=>{
  it("round trips confirmed instrument specifications",async()=>{
   const backup=await createEncryptedBackup(trades,"correct horse battery staple",executions,instrumentSpecs);
