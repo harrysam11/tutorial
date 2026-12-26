@@ -20,7 +20,8 @@ export default function WorkspaceMembersPanel({ workspaceId }: { workspaceId: st
   const [inviteRole, setInviteRole] = useState<Role>("editor");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [removeId, setRemoveId] = useState<string | null>(null);\n  const [transferId, setTransferId] = useState<string | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
+  const [transferId, setTransferId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!workspaceId) { setActorRole(null); setMembers([]); return; }
