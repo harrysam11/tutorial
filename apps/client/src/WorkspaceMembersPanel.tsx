@@ -90,7 +90,7 @@ export default function WorkspaceMembersPanel({ workspaceId }: { workspaceId: st
               style={{ backgroundColor: member.role === role ? "#23476a" : "#0b1524", borderWidth: 1, borderColor: "#2b405a", borderRadius: 7, paddingVertical: 5, paddingHorizontal: 8 }}>
               <Text style={{ color: "#a9c8e5", fontSize: 9 }}>{role}</Text>
             </Pressable>)}
-            {member.role !== "owner" && member.user_id !== undefined ? <Pressable disabled={busy} onPress={() => setRemoveId(removeId === member.user_id ? null : member.user_id)}
+            {member.role !== "owner" && member.user_id !== undefined && !(actorRole === "admin" && member.role === "admin") ? <Pressable disabled={busy} onPress={() => setRemoveId(removeId === member.user_id ? null : member.user_id)}
               style={{ backgroundColor: "#321f2a", borderRadius: 7, paddingVertical: 5, paddingHorizontal: 8 }}>
               <Text style={{ color: "#efaaaa", fontSize: 9 }}>Remove</Text>
             </Pressable> : null}
