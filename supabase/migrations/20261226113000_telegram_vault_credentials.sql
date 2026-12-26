@@ -32,9 +32,6 @@ declare
   v_new_secret_id uuid;
   v_old_secret_id uuid;
 begin
-  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
-    raise exception 'service role required' using errcode = '42501';
-  end if;
   if p_workspace_id is null or p_user_id is null
      or p_bot_token is null or p_bot_token !~ '^\d{5,15}:[A-Za-z0-9_-]{20,}$'
      or p_chat_id is null or p_chat_id !~ '^-?\d{5,20}$' then
@@ -85,9 +82,6 @@ security definer
 set search_path = ''
 as $$
 begin
-  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
-    raise exception 'service role required' using errcode = '42501';
-  end if;
   return query
     select ds.decrypted_secret, tc.chat_id
     from public.telegram_connections tc
@@ -105,9 +99,6 @@ security definer
 set search_path = ''
 as $$
 begin
-  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
-    raise exception 'service role required' using errcode = '42501';
-  end if;
   return query
     select true, tc.chat_id, tc.updated_at
     from public.telegram_connections tc
@@ -129,9 +120,6 @@ as $$
 declare
   v_secret_id uuid;
 begin
-  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
-    raise exception 'service role required' using errcode = '42501';
-  end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_workspace_id::text || ':' || p_user_id::text, 0));
   delete from public.telegram_connections tc
   where tc.workspace_id = p_workspace_id and tc.user_id = p_user_id
