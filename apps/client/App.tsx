@@ -16,6 +16,8 @@ import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-
 import { loadInstrumentSpecs } from "./src/instrument-specs";
 import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
 import ReportExportPanel from "./src/ReportExportPanel";
+import TradeCalendar from "./src/TradeCalendar";
+import PerformanceCoachPanel from "./src/PerformanceCoachPanel";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
 
@@ -39,6 +41,8 @@ export default function App() {
   const [trades, setTrades] = useState<JournalTrade[]>([]);
   const [executions, setExecutions] = useState<TradeExecution[]>([]);
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
+  const [tradeSearch, setTradeSearch] = useState("");
+  const [tradeStatusFilter, setTradeStatusFilter] = useState<"all" | "open" | "closed">("all");
   const [executionAction, setExecutionAction] = useState<TradeExecution["action"]>("close");
   const [executionQuantity, setExecutionQuantity] = useState("");
   const [executionPrice, setExecutionPrice] = useState("");
@@ -93,6 +97,17 @@ export default function App() {
 
   const totalTrades = useMemo(() => trades.length, [trades]);
   const pendingTrades = useMemo(() => trades.filter(trade => trade.syncState === "pending").length, [trades]);
+  const filteredTrades = useMemo(() => {
+    const query = tradeSearch.trim().toLowerCase();
+    return trades.filter(trade => {
+      const isOpen = !trade.exit.trim();
+      if (tradeStatusFilter === "open" && !isOpen) return false;
+      if (tradeStatusFilter === "closed" && isOpen) return false;
+      if (!query) return true;
+      return [trade.symbol, trade.setup ?? "", ...(trade.confluences ?? []), trade.notes ?? "", trade.lesson ?? ""]
+        .some(value => value.toLowerCase().includes(query));
+    });
+  }, [trades, tradeSearch, tradeStatusFilter]);
   // Count-based analytics only; monetary P&L requires instrument specifications and fees.
   const journalStats = useMemo(() => calculateJournalStats(trades), [trades]);
   const outcomeBreakdowns = useMemo(() => calculateOutcomeBreakdowns(trades), [trades]);
@@ -301,6 +316,8 @@ export default function App() {
           <Text style={styles.message}>This is tag-based journaling analytics, not automated ICT pattern detection or a trading signal.</Text>
         </View>
         </View>
+        <TradeCalendar trades={trades} />
+        <PerformanceCoachPanel trades={trades} />
         <RiskCenterPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
         <ReportExportPanel trades={trades} />
@@ -361,11 +378,16 @@ export default function App() {
         </View>
         <View style={styles.sectionHeading}>
           <View><Text style={styles.sectionTitle}>Recent journal</Text><Text style={styles.sectionSubtitle}>Stored locally, including while offline.</Text></View>
-          <Text style={styles.count}>{totalTrades} entries</Text>
+          <Text style={styles.count}>{filteredTrades.length} / {totalTrades} entries</Text>
         </View>
         <View style={styles.panel}>
-          {!ready ? <Text style={styles.empty}>Loading saved entries…</Text> : trades.length === 0 ? <Text style={styles.empty}>No trades yet. Your first entry will be saved on this device.</Text> :
-            trades.map((trade, index) => (
+          <Field label="Search symbol, setup, confluence or notes" value={tradeSearch} onChangeText={setTradeSearch} placeholder="e.g. XAUUSD, liquidity sweep" />
+          <Text style={styles.label}>FILTER BY STATUS</Text>
+          <View style={styles.segment}>
+            {(["all", "open", "closed"] as const).map(value => <Pressable key={value} onPress={() => setTradeStatusFilter(value)} style={[styles.segmentButton, tradeStatusFilter === value && styles.segmentActive]}><Text style={[styles.segmentText, tradeStatusFilter === value && styles.segmentTextActive]}>{value === "all" ? "All" : value === "open" ? "Open" : "Closed"}</Text></Pressable>)}
+          </View>
+          {!ready ? <Text style={styles.empty}>Loading saved entries…</Text> : trades.length === 0 ? <Text style={styles.empty}>No trades yet. Your first entry will be saved on this device.</Text> : filteredTrades.length === 0 ? <Text style={styles.empty}>No entries match these filters. Clear the search or choose All.</Text> :
+            filteredTrades.map((trade, index) => (
               <View key={trade.id} style={[styles.tradeRow, index > 0 && styles.tradeBorder]}>
                 <View style={styles.tradeMain}>
                   <Text style={styles.tradeSymbol}>{trade.symbol}</Text>
