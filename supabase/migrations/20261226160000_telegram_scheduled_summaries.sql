@@ -231,7 +231,7 @@ begin
   if v_url is null or v_key is null or v_secret is null then return null; end if;
   v_ts:=extract(epoch from clock_timestamp())::bigint;
   v_nonce:=gen_random_uuid();
-  v_sig:=encode(hmac(convert_to(v_ts::text||'.'||v_nonce::text,'UTF8'),v_secret,'sha256'),'hex');
+  v_sig:=encode(extensions.hmac(convert_to(v_ts::text||'.'||v_nonce::text,'UTF8'),convert_to(v_secret,'UTF8'),'sha256'),'hex');
   select net.http_post(
     url:=rtrim(v_url,'/')||'/functions/v1/telegram-scheduler',
     body:=jsonb_build_object('timestamp',v_ts,'nonce',v_nonce,'signature',v_sig),
