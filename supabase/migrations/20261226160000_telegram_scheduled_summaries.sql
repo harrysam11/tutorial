@@ -85,11 +85,11 @@ $$;
 create or replace function public.get_telegram_summary_schedule(p_workspace_id uuid,p_user_id uuid)
 returns table(id uuid,frequency text,weekday smallint,send_time time,timezone text,enabled boolean,updated_at timestamptz)
 language sql security definer set search_path=pg_catalog,public
-as $$
+as $get$
   select s.id,s.frequency,s.weekday,s.send_time,s.timezone,s.enabled,s.updated_at
   from public.telegram_summary_schedules s
   where s.workspace_id=p_workspace_id and s.user_id=p_user_id and s.deleted_at is null
-$;
+$get$;
 
 create or replace function public.set_telegram_summary_schedule_enabled(p_workspace_id uuid,p_user_id uuid,p_enabled boolean)
 returns boolean language plpgsql security definer set search_path=pg_catalog,public
