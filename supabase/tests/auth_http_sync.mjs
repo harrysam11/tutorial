@@ -238,5 +238,68 @@ const viewerSync = await syncEvent(viewer, {
 });
 assert.equal(viewerSync.status, 403, "viewer was allowed to sync a trade");
 
+
+const telegramToken = `12345:${"A".repeat(32)}`;
+const telegramChatId = "123456789";
+const telegramSave = expectOk(await request("/rest/v1/rpc/save_telegram_connection", {
+  method: "POST",
+  token: serviceRoleKey,
+  apiKey: serviceRoleKey,
+  body: {
+    p_workspace_id: ownerWorkspace,
+    p_user_id: owner.id,
+    p_bot_token: telegramToken,
+    p_chat_id: telegramChatId
+  }
+}), "save encrypted Telegram credential");
+assert.equal(telegramSave, true);
+
+const telegramStored = expectOk(await request("/rest/v1/rpc/get_telegram_connection", {
+  method: "POST",
+  token: serviceRoleKey,
+  apiKey: serviceRoleKey,
+  body: { p_workspace_id: ownerWorkspace, p_user_id: owner.id }
+}), "read Telegram credential from Vault");
+assert.equal(telegramStored.length, 1);
+assert.equal(telegramStored[0].bot_token, telegramToken);
+assert.equal(telegramStored[0].chat_id, telegramChatId);
+
+const telegramStatus = expectOk(await request("/rest/v1/rpc/get_telegram_connection_status", {
+  method: "POST",
+  token: serviceRoleKey,
+  apiKey: serviceRoleKey,
+  body: { p_workspace_id: ownerWorkspace, p_user_id: owner.id }
+}), "read Telegram connection status");
+assert.equal(telegramStatus[0].connected, true);
+assert.equal(telegramStatus[0].chat_id, telegramChatId);
+
+const clientTelegramRead = await request(
+  `/rest/v1/telegram_connections?workspace_id=eq.${ownerWorkspace}&select=workspace_id,user_id`,
+  { token: owner.accessToken }
+);
+assert.ok(clientTelegramRead.status >= 400, "authenticated client can read Telegram credential metadata");
+
+const clientTelegramRpc = await request("/rest/v1/rpc/get_telegram_connection", {
+  method: "POST",
+  token: owner.accessToken,
+  body: { p_workspace_id: ownerWorkspace, p_user_id: owner.id }
+});
+assert.ok(clientTelegramRpc.status >= 400, "authenticated client can invoke the Vault read RPC");
+
+const telegramDelete = expectOk(await request("/rest/v1/rpc/delete_telegram_connection", {
+  method: "POST",
+  token: serviceRoleKey,
+  apiKey: serviceRoleKey,
+  body: { p_workspace_id: ownerWorkspace, p_user_id: owner.id }
+}), "delete Telegram Vault credential");
+assert.equal(telegramDelete, true);
+const telegramAfterDelete = expectOk(await request("/rest/v1/rpc/get_telegram_connection", {
+  method: "POST",
+  token: serviceRoleKey,
+  apiKey: serviceRoleKey,
+  body: { p_workspace_id: ownerWorkspace, p_user_id: owner.id }
+}), "confirm Telegram credential deletion");
+assert.equal(telegramAfterDelete.length, 0, "deleted Telegram credential is still readable");
+
 console.log("PASS: real Auth password sign-in, creator workspace creation, owner membership,");
 console.log("      cross-workspace isolation, viewer restrictions, sync, idempotency and version conflict.");
