@@ -98,6 +98,14 @@ begin
   raise exception 'Role failure: admin unexpectedly granted admin role';
  exception when insufficient_privilege then null;
  end;
+ begin
+  perform public.transfer_workspace_ownership(
+   'a2000000-0000-4000-8000-000000000001',
+   'c1000000-0000-4000-8000-000000000003'
+  );
+  raise exception 'Role failure: admin unexpectedly transferred workspace ownership';
+ exception when insufficient_privilege then null;
+ end;
 end $block$;
 
 -- User A can sync within A, cannot reference B's account/instrument, and receives
