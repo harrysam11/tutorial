@@ -370,7 +370,7 @@ export default function App() {
           <Text style={styles.message}>This is tag-based journaling analytics, not automated ICT pattern detection or a trading signal.</Text>
         </View>
         </View>
-        <EconomicCalendarPanel trades={trades} />
+        <EconomicCalendarPanel trades={trades} workspaceId={workspaceId} />
         <TelegramIntegrationPanel workspaceId={workspaceId} />
         <ExternalAICoachPanel workspaceId={workspaceId} />
         <TradeCalendar trades={trades} />
