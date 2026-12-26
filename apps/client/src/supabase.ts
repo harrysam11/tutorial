@@ -1,5 +1,5 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { nativeAuthStorage } from "./auth-storage";
 import { Platform } from "react-native";
 
 declare const process: { env?: Record<string, string | undefined> };
@@ -15,7 +15,7 @@ function makeStorage() {
     }
     return window.localStorage;
   }
-  return AsyncStorage;
+  return nativeAuthStorage;
 }
 
 let client: SupabaseClient | undefined;

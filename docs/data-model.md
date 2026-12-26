@@ -32,6 +32,8 @@ RLS is enabled on all ten public tables. Composite workspace foreign keys preven
 
 The existing local-first app still stores a simplified `JournalTrade` with symbol, side, entry, exit and quantity. It has not yet migrated that data into the deployed account/instrument/execution model. Preserve local records during this migration; do not infer contract multipliers, FX conversion rates, pip values, or instrument metadata from symbol names.
 
+Confirmed instrument multiplier/FX profiles remain local until the user manually syncs. When the symbol is mapped to one unambiguous workspace instrument and one local account, the profile is stored under `instruments.specification.samfxbook_confirmed_specs` with `specification_version` compare-and-swap. Conflicting profiles or multi-account ambiguity are not overwritten or guessed.
+
 ## Related sync implementation
 
 See `docs/sync-protocol.md` for the deployed RPC event contract and remaining client integration gates. The third migration is recorded in `docs/samfxbook-trade-sync-rpc.sql`; it depends on the first two migrations applied directly to the Supabase project.

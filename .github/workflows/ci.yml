@@ -1,23 +1,82 @@
 name: CI
 
+permissions:
+  contents: read
+
+concurrency:
+  group: samfxbook-ci-${{ github.event.pull_request.number || github.ref }}-${{ github.run_id }}
+  cancel-in-progress: true
+
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main]
   pull_request:
     branches: [main]
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
         with:
-          node-version: 22.13.1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.24.0
       - uses: dtolnay/rust-toolchain@stable
-      - run: npm install
+      - run: npm ci
+      - name: Report dependency audit findings
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/npm-audit.json"); const v=r.metadata?.vulnerabilities??{}; console.log("npm audit:", JSON.stringify(v)); for (const [name, item] of Object.entries(r.vulnerabilities??{})) console.log(JSON.stringify({name,severity:item.severity,direct:item.isDirect,range:item.range,via:item.via,fixAvailable:item.fixAvailable,nodes:item.nodes}));'
+      - name: Enforce dependency audit
+        run: npm audit --audit-level=low
       - run: npm run typecheck
       - run: npm test
+      - name: Test client backup and restore validation
+        run: npm run test:client-restore
       - run: cargo test --manifest-path crates/finance-core/Cargo.toml
-      - run: npx expo-doctor
+      - run: npx expo export --platform web --output-dir "$RUNNER_TEMP/samfxbook-web"
         working-directory: apps/client
+      - run: npx expo export --platform android --output-dir "$RUNNER_TEMP/samfxbook-android"
+        working-directory: apps/client
+      - run: npx expo-doctor@1.21.9
+        working-directory: apps/client
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Validate Supabase local config
+        run: supabase config validate
+      - name: Isolate disposable database ports for CI
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const path = "supabase/config.jsonc";
+          const config = JSON.parse(fs.readFileSync(path, "utf8"));
+          config.db = { ...(config.db ?? {}), port: 55432, shadow_port: 55430 };
+          fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
+          NODE
+      - name: Start disposable local Supabase stack
+        run: supabase start
+      - name: Rebuild database from committed migrations
+        run: supabase db reset
+      - name: Test real Supabase Auth and HTTP workspace sync
+        run: |
+          set -a
+          eval "$(supabase status -o env)"
+          set +a
+          node supabase/tests/auth_http_sync.mjs
+      - name: Assert database security privileges
+        run: supabase db query --file supabase/tests/security_privileges.sql
+      - name: Test authenticated workspace isolation and sync integrity
+        run: docker exec -i supabase_db_samfxbook psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/workspace_isolation_sync.sql
