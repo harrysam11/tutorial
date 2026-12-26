@@ -13,6 +13,10 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 - Explicit legacy-trade mapping to workspace, account and instrument; no broker metadata is guessed.
 - Version-aware sync with idempotent events, pull/merge, pending-local protection and explicit conflict resolution.
 - Universal CSV/TSV/XLSX import with custom column mapping, worksheet selection, row preview, duplicate detection, reusable local templates and preserved source metadata.
+- Workspace-scoped trading account profiles for manual, demo, live and funded accounts, protected by the existing Supabase workspace roles.
+- Offline prop-firm rule calculator for manually entered daily/overall loss limits and profit targets; estimates are not live breach detection.
+- Offline sequential OHLC replay from validated CSV data, with timestamp and OHLC integrity checks.
+- Structured offline ICT setup playbooks with user-checked pre-trade criteria and locally saved checklists; no automated chart detection or signal generation.
 - Encrypted backup/restore using AES-256-GCM and PBKDF2-SHA256; restore validates records and rejects ID collisions rather than overwriting.
 - Web app-shell caching after the first successful online visit.
 - Execution ledger with partial opening/closing fills, fee capture by currency and FIFO realized gross P&L when the complete execution history is available; legacy trades use the confirmed trade-header calculation.

@@ -7,10 +7,14 @@ import { loadTrades, saveTrade, deleteTrade, loadExecutions, saveExecution, dele
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
+import TradingAccountsPanel from "./src/TradingAccountsPanel";
+import ChartReplayPanel from "./src/ChartReplayPanel";
+import StrategyPlaybookPanel from "./src/StrategyPlaybookPanel";
 import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, calculateConfluenceBreakdowns } from "./src/analytics";
 import { ICT_SETUP_PRESETS, ICT_CONFLUENCE_PRESETS, toggleConfluenceSelection } from "./src/ict-taxonomy";
 import UniversalImportPanel from "./src/UniversalImportPanel";
 import RiskCenterPanel from "./src/RiskCenterPanel";
+import PropFirmTrackerPanel from "./src/PropFirmTrackerPanel";
 import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
 import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
 import { loadInstrumentSpecs } from "./src/instrument-specs";
@@ -249,6 +253,7 @@ export default function App() {
         </View>
         <AuthPanel onWorkspaceReady={setWorkspaceId} />
         <CloudSyncPanel trades={trades} workspaceId={workspaceId} onTradesChanged={refreshTrades} />
+        <TradingAccountsPanel workspaceId={workspaceId} />
         <View style={styles.hero}>
           <Text style={styles.heroEyebrow}>YOUR TRADING WORKSPACE</Text>
           <Text style={styles.heroTitle}>Trade with clarity.</Text>
@@ -319,6 +324,9 @@ export default function App() {
         <TradeCalendar trades={trades} />
         <PerformanceCoachPanel trades={trades} />
         <RiskCenterPanel />
+        <PropFirmTrackerPanel />
+        <ChartReplayPanel />
+        <StrategyPlaybookPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
         <ReportExportPanel trades={trades} />
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
