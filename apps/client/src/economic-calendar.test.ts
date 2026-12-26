@@ -9,6 +9,7 @@ describe("economic calendar normalization",()=>{
  });
  it("rejects malformed dates and unclosed quotes",()=>{
   expect(()=>parseEconomicCalendarCsv('date,event,currency\nnot-a-date,CPI,USD')).toThrow();
+  expect(()=>parseEconomicCalendarCsv('date,event,currency\n2026-12-26T10:00:00,CPI,USD')).toThrow();
   expect(()=>parseEconomicCalendarCsv('date,event,currency\n"2026-12-26,CPI,USD')).toThrow();
  });
  it("normalizes provider JSON and de-duplicates events",()=>{
