@@ -38,7 +38,10 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
   const [resetMode,setResetMode]=useState(false);
   const [newPassword,setNewPassword]=useState("");
   const [changePasswordMode,setChangePasswordMode]=useState(false);
-  const [workspaceName,setWorkspaceName]=useState("My Workspace");\n  const [deleteAccountMode,setDeleteAccountMode]=useState(false);\n  const [deleteAccountEmail,setDeleteAccountEmail]=useState("");\n  const [deleteAccountConfirmation,setDeleteAccountConfirmation]=useState("");
+  const [workspaceName,setWorkspaceName]=useState("My Workspace");
+  const [deleteAccountMode,setDeleteAccountMode]=useState(false);
+  const [deleteAccountEmail,setDeleteAccountEmail]=useState("");
+  const [deleteAccountConfirmation,setDeleteAccountConfirmation]=useState("");
   const [workspaces,setWorkspaces]=useState<WorkspaceOption[]>([]);
   const [workspaceId,setWorkspaceId]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
