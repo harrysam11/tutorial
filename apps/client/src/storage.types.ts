@@ -4,6 +4,8 @@ export type Side = "Long" | "Short";
 
 export type TradeImportMetadata = { sourceFormat: "csv" | "tsv" | "semicolon-csv" | "xlsx"; headers: string[]; rawRow: string[]; mapping: Record<string, number | null>; sourceFileName?: string; worksheetName?: string };
 
+export type ScreenshotAttachment = { id: string; name: string; mimeType: "image/jpeg" | "image/png" | "image/webp"; base64: string; addedAt: string };
+
 export type JournalTrade = {
   /** Manual process-quality review (1–5); local-first and backup-preserved. */
   disciplineScore?: number;
@@ -11,6 +13,8 @@ export type JournalTrade = {
   /** Manually observed intratrade extremes; never inferred from entry/exit candles. */
   maxFavorablePrice?: string;
   maxAdversePrice?: string;
+  /** Small, local-first image evidence; encrypted backups include the binary payload. */
+  screenshots?: ScreenshotAttachment[];
 
   id: string;
   symbol: string;
