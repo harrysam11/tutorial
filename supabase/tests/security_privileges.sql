@@ -1,7 +1,7 @@
 -- Run against a disposable or staging Supabase project after migrations.
 -- Fails closed if public API grants or RLS configuration drift.
 do $security$
-declare v_count integer;
+declare v_count integer; v_ts bigint; v_nonce uuid; v_secret text; v_signature text;
 begin
   select count(*) into v_count from pg_class c join pg_namespace n on n.oid=c.relnamespace
   where n.nspname='public' and c.relkind='r' and not c.relrowsecurity;
@@ -139,6 +139,17 @@ begin
   end if;
   if not exists(select 1 from cron.job where jobname='telegram-summary-scheduler') then
     raise exception 'Telegram summary cron job is missing';
+  end if;
+
+  select decrypted_secret into v_secret from vault.decrypted_secrets where name='telegram_scheduler_hmac_secret';
+  v_ts:=extract(epoch from clock_timestamp())::bigint;
+  v_nonce:=gen_random_uuid();
+  v_signature:=encode(extensions.hmac(convert_to(v_ts::text||'.'||v_nonce::text,'UTF8'),convert_to(v_secret,'UTF8'),'sha256'),'hex');
+  if public.verify_telegram_scheduler_request(v_ts,v_nonce,v_signature) is distinct from true then
+    raise exception 'Scheduler HMAC verification failed';
+  end if;
+  if public.verify_telegram_scheduler_request(v_ts,v_nonce,v_signature) is distinct from false then
+    raise exception 'Scheduler accepted a replayed nonce';
   end if;
 end;
 $security$;
