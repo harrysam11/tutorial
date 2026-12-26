@@ -48,7 +48,7 @@ as $$
 declare
   uid uuid := (select auth.uid());
   current_creator uuid;
-  current_role text;
+  actor_role text;
   target_role text;
 begin
   if uid is null then
@@ -66,11 +66,11 @@ begin
   if current_creator <> uid then raise exception 'only the workspace creator can transfer ownership' using errcode = '42501'; end if;
   if new_owner_user is null or new_owner_user = uid then raise exception 'choose another workspace member' using errcode = '22023'; end if;
 
-  select role into current_role
+  select role into actor_role
   from public.workspace_members
   where workspace_id = target_workspace and user_id = uid
   for update;
-  if current_role <> 'owner' then raise exception 'current creator is not the workspace owner' using errcode = '42501'; end if;
+  if actor_role is distinct from 'owner' then raise exception 'current creator is not the workspace owner' using errcode = '42501'; end if;
 
   select role into target_role
   from public.workspace_members
