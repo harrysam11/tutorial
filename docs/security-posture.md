@@ -7,14 +7,16 @@
 - Public application tables have row-level security policies based on workspace membership and role.
 - Trade and execution sync RPCs are SECURITY INVOKER, use an empty function search path, and are executable by authenticated users only.
 - The internal workspace-role predicate is the only private helper exposed for authenticated policy evaluation. Trigger helper functions are not directly executable by application roles.
-- Migration `20261221040000_public_api_privilege_hardening.sql` revokes anonymous table/sequence/function grants and private helper execution. It is applied to the disposable integration project but **not yet applied to production**.
+- Migration `20261221040000_public_api_privilege_hardening.sql` revokes anonymous table/sequence/function grants and private helper execution. Applied to production on 2026-12-26 as Supabase migration `public_api_privilege_hardening` (recorded version `20261226020858`) and verified with catalog queries.
 - Encrypted backups use AES-256-GCM with PBKDF2-HMAC-SHA256 (600,000 iterations) and authenticated metadata.
 
-## Production project status (read-only inspection)
+## Production project status (verified 2026-12-26)
 
-The production project has only the first four migrations recorded; the privilege-hardening migration above is not applied. Read-only catalog inspection found all 10 public application tables have RLS enabled, but **9 of 10 still grant table privileges to `anon`**. Two private trigger helpers (`bump_trade_version` and `set_updated_at`) are also executable by `anon`. No anonymous policies exist on the instruments table, no public functions are executable by `anon`, and `private.has_workspace_role` remains restricted to authenticated users. RLS therefore remains the row-level barrier, but the least-privilege grant hardening is incomplete. The production project has not been changed.
+The active production project is `SamFXBook` in `ap-south-1`. The privilege-hardening migration and foreign-key index migration were applied without changing journal rows. Post-migration SQL checks confirmed: 10 public application tables have RLS enabled; 0 public tables grant data privileges to `anon`; 0 public sequences grant privileges to `anon`; 0 private functions are executable by `anon`; and no private helper other than `private.has_workspace_role` is executable by `authenticated`. The `private.has_workspace_role(uuid,text[])` predicate remains executable by authenticated users for membership policies. Supabase security advisor returned no lints.
 
-The existing privilege-hardening migration is ready in the repository. Applying it to production is a separate, approval-gated operation; until then, production security verification is not a pass.
+The FK index migration added seven covering indexes for the foreign keys previously reported by the performance advisor. A subsequent advisor run no longer reported `unindexed_foreign_keys`; it reported only unused-index informational notices, which are not treated as errors on a low-traffic project.
+
+**Migration-history drift remains a release gate.** The hosted migration ledger currently records the four initial migrations plus the two production hardening migrations. The repository contains additional committed migrations that are not represented in the hosted ledger. The live catalog may already contain some corresponding schema changes, but the history must be reconciled against the actual schema before any further migration or reset. Do not run `db reset`, blindly replay committed migrations, or assume the hosted schema is identical to a clean local bootstrap.
 
 ## Verified in the disposable integration-test project
 
@@ -42,7 +44,7 @@ CI also runs `supabase/tests/auth_http_sync.mjs` against the local Auth and Data
 - Android Supabase sessions now use Expo SecureStore, which encrypts values with the Android Keystore system. Existing AsyncStorage sessions migrate only after the protected write succeeds, and storage unavailability fails closed. This requires a rebuilt Android binary and physical-device verification. Web sessions remain in browser localStorage and are exposed to same-origin JavaScript.
 - Password recovery, MFA, invitation UX, role-management UX and account deletion flows are not implemented.
 - The disposable SQL fixture and HTTP Auth test verify two-workspace read isolation, viewer write/sync denial, creator onboarding, owner trade sync, idempotency, optimistic version conflicts, and cross-workspace account/instrument rejection. Still required: app-level browser/Android tests for execution rows, sync receipts, tombstoned trades, offline reconnect, and conflict-resolution flows.
-- Apply the existing privilege-hardening migration to production only after explicit approval, then rerun the SQL assertions and verify 0 anonymous table/sequence grants and 0 anonymous private-helper execution.\n- A clean local Supabase bootstrap and both SQL assertion suites now pass in CI on 2026-12-24. Compare the resulting schema/policies/RPCs against the hosted production catalog before any production migration approval.
+- Production privilege hardening is applied and catalog-verified as of 2026-12-26; rerun the full assertion suite from a disposable environment after any future schema/security changes.\n- A clean local Supabase bootstrap and both SQL assertion suites now pass in CI on 2026-12-24. Compare the resulting schema/policies/RPCs against the hosted production catalog before any production migration approval.
 - No production migration was applied as part of this hardening pass. Do not treat a clean advisor report as proof of end-to-end security.
 
 ## Database assertion
@@ -61,5 +63,5 @@ Run supabase/tests/security_privileges.sql against a disposable/staging project 
 - Do not claim the local working database is encrypted at rest: web IndexedDB and Android SQLite remain plaintext at the application layer.
 - Do not claim protection from same-origin XSS: browser-held session material is accessible to same-origin JavaScript and CSP / HttpOnly-cookie session architecture has not been implemented.
 - Android auth sessions use Expo SecureStore backed by Android Keystore APIs. Do not claim every device provides hardware-backed key isolation; that depends on the device's Keystore implementation. Web session storage remains accessible to same-origin JavaScript.
-- Do not claim production database hardening is complete: the production Supabase project still needs the separately approved privilege migration and post-migration assertions.
+- Do not claim the entire production release is complete: privilege grants are hardened, but hosted migration-history reconciliation and real browser/Android end-to-end verification remain open.
 - No automated dependency audit can prove that a particular deployed environment is patched. Verify the actual Node runtime, hosted Supabase configuration and signed Android build at release time.
