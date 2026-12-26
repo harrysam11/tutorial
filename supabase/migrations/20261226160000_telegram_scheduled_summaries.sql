@@ -119,12 +119,6 @@ begin
   if not exists(select 1 from vault.secrets where name='telegram_scheduler_hmac_secret') then
     perform vault.create_secret(encode(extensions.gen_random_bytes(32),'hex'),'telegram_scheduler_hmac_secret');
   end if;
-  if not exists(select 1 from vault.secrets where name='telegram_scheduler_project_url') then
-    perform vault.create_secret('https://xurlvhuqthdyrkggotao.supabase.co','telegram_scheduler_project_url');
-  end if;
-  if not exists(select 1 from vault.secrets where name='telegram_scheduler_publishable_key') then
-    perform vault.create_secret('sb_publishable_SlZNm7wGP8LyKn2iMhlVOA_N2-nE3LG','telegram_scheduler_publishable_key');
-  end if;
 end $$;
 
 create table if not exists private.telegram_scheduler_nonces(
@@ -222,7 +216,7 @@ begin
   select decrypted_secret into v_url from vault.decrypted_secrets where name='telegram_scheduler_project_url';
   select decrypted_secret into v_key from vault.decrypted_secrets where name='telegram_scheduler_publishable_key';
   select decrypted_secret into v_secret from vault.decrypted_secrets where name='telegram_scheduler_hmac_secret';
-  if v_url is null or v_key is null or v_secret is null then raise exception 'Telegram scheduler Vault configuration missing'; end if;
+  if v_url is null or v_key is null or v_secret is null then return null; end if;
   v_ts:=extract(epoch from clock_timestamp())::bigint;
   v_nonce:=gen_random_uuid();
   v_sig:=encode(hmac(convert_to(v_ts::text||'.'||v_nonce::text,'UTF8'),v_secret,'sha256'),'hex');
