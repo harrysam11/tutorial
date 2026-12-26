@@ -1,6 +1,6 @@
 -- Run against a disposable or staging Supabase project after migrations.
 -- Fails closed if public API grants or RLS configuration drift.
-do $$
+do $security$
 declare v_count integer;
 begin
   select count(*) into v_count from pg_class c join pg_namespace n on n.oid=c.relnamespace
