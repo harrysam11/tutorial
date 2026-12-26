@@ -12,6 +12,40 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
   const {data:member,error:memberError}=await ctx.supabaseAdmin.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",userId).maybeSingle();
   if(memberError)throw memberError;if(!member)return json(403,{error:"Workspace membership is required."});
   const action=body?.action;
+  if(action==="schedule_get"){
+   const {data,error}=await ctx.supabaseAdmin.rpc("get_telegram_summary_schedule",{p_workspace_id:workspaceId,p_user_id:userId});
+   if(error)throw error;const schedule=Array.isArray(data)?data[0]??null:data??null;
+   return json(200,{schedule});
+  }
+  if(action==="schedule_save"){
+   const frequency=body?.frequency==="weekly"?"weekly":body?.frequency==="daily"?"daily":"";
+   const weekday=frequency==="weekly"?Number(body?.weekday):null;
+   const sendTime=typeof body?.send_time==="string"?body.send_time:"";
+   const timezone=typeof body?.timezone==="string"?body.timezone.trim():"";
+   if(!frequency||!/^([01]\d|2[0-3]):[0-5]\d$/.test(sendTime)||!timezone||timezone.length>80||
+      (frequency==="weekly"&&(weekday===null||!Number.isInteger(weekday)||weekday<1||weekday>7)))return json(400,{error:"Choose a valid frequency, time, timezone and weekday."});
+   const {data,error}=await ctx.supabaseAdmin.rpc("save_telegram_summary_schedule",{
+    p_workspace_id:workspaceId,p_user_id:userId,p_frequency:frequency,p_weekday:weekday,
+    p_send_time:sendTime,p_timezone:timezone,p_enabled:body?.enabled===true
+   });
+   if(error)throw error;return json(200,{schedule:Array.isArray(data)?data[0]:data});
+  }
+  if(action==="schedule_pause"){
+   const {data,error}=await ctx.supabaseAdmin.rpc("set_telegram_summary_schedule_enabled",{
+    p_workspace_id:workspaceId,p_user_id:userId,p_enabled:body?.enabled===true
+   });
+   if(error)throw error;return json(200,{updated:data===true,enabled:body?.enabled===true});
+  }
+  if(action==="schedule_delete"){
+   const {data,error}=await ctx.supabaseAdmin.rpc("delete_telegram_summary_schedule",{p_workspace_id:workspaceId,p_user_id:userId});
+   if(error)throw error;return json(200,{deleted:data===true});
+  }
+  if(action==="schedule_history"){
+   const {data,error}=await ctx.supabaseAdmin.rpc("get_telegram_summary_history",{
+    p_workspace_id:workspaceId,p_user_id:userId,p_limit:20
+   });
+   if(error)throw error;return json(200,{history:Array.isArray(data)?data:[]});
+  }
   if(action==="save"){
    const token=typeof body.bot_token==="string"?body.bot_token.trim():"";
    const chatId=typeof body.chat_id==="string"?body.chat_id.trim():"";

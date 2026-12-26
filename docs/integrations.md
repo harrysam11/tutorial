@@ -29,7 +29,10 @@ The Telegram token is decrypted only within the server function immediately befo
 - The connection can be checked, replaced or deleted from the app. The bot token is never returned to the client.
 - The test action sends a static connection test with no journal data.
 - The journal summary action sends aggregate counts only: total, closed, open, directional wins, losses and breakeven. It does not send trade identifiers, prices, notes, screenshots, account balances or monetary P&L.
-- Delivery remains user-triggered in this release. Automatic background trade alerts and scheduled daily summaries are not yet enabled; they require a separate opt-in scheduler and delivery-window implementation.
+- Scheduled summaries are available as an explicit opt-in: daily or weekly, with an IANA timezone and local send time. Schedules are off by default, can be paused or soft-deleted, and are automatically paused when the Telegram connection is deleted.
+- The scheduler calculates counts from canonical server-side journal records. It sends only aggregate total/closed/open and directional outcome counts; no trade notes, identifiers, prices, screenshots, balances or monetary P&L are sent.
+- A signed timestamped request with a one-use nonce invokes the worker. The pg_net queue contains only the HMAC signature and public publishable key—not the service-role key or Telegram bot token. The worker reads the bot token from Vault and sends directly to Telegram.
+- Each schedule has at-most-once-per-local-date delivery records. If a worker crashes after sending but before recording the response, the delivery is marked unknown rather than automatically retried, avoiding duplicate messages. Failed and unknown outcomes are visible in delivery history.
 - Telegram Bot API documentation: https://core.telegram.org/bots/api.
 
 ## External AI coach

@@ -40,7 +40,7 @@ jobs:
           deno-version: v2.x
       - name: Type-check Supabase Edge Functions
         run: |
-          for function in account-admin workspace-admin economic-calendar telegram-notify ai-coach; do
+          for function in account-admin workspace-admin economic-calendar telegram-notify telegram-scheduler ai-coach; do
             deno check --config "supabase/functions/$function/deno.json" "supabase/functions/$function/index.ts"
           done
       - name: Test client backup and restore validation
