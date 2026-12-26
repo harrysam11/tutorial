@@ -1,21 +1,34 @@
-import React,{useEffect,useState} from "react";
-import {Pressable,Text,View} from "react-native";
+import React,{useState} from "react";
+import {Pressable,Text,TextInput,View} from "react-native";
+import type {JournalTrade} from "./storage.types";
 import {getSupabase} from "./supabase";
-export default function TelegramIntegrationPanel({workspaceId}:{workspaceId:string|null}){
- const [configured,setConfigured]=useState<boolean|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState("Telegram is optional. Bot credentials stay on the server.");
- async function invoke(action:"status"|"test"){
-  if(!workspaceId){setNotice("Sign in and select your workspace first.");return;}
+export default function TelegramIntegrationPanel({workspaceId,trades}:{workspaceId:string|null;trades:JournalTrade[]}){
+ const [botToken,setBotToken]=useState(""),[chatId,setChatId]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("Telegram is optional. Enter your own bot token and chat ID to test delivery or send a compact journal summary.");
+ async function invoke(action:"test"|"summary"){
+  if(!workspaceId){setNotice("Sign in and select a workspace first.");return;}
+  if(!botToken.trim()||!chatId.trim()){setNotice("Enter both your Telegram bot token and destination chat ID.");return;}
   setBusy(true);setNotice("");
-  try{const {data,error}=await getSupabase().functions.invoke("telegram-notify",{body:{action,workspace_id:workspaceId}});if(error)throw new Error(error.message||"Telegram request failed.");if(data?.error)throw new Error(String(data.error));setConfigured(Boolean(data?.configured));setNotice(action==="test"?"Test message sent to the configured Telegram chat.":"Telegram configuration checked.");}
-  catch(error){setNotice(error instanceof Error?error.message:"Telegram integration is unavailable.");}
+  try{
+   const closed=trades.filter(t=>Boolean(t.closedAt||t.exit.trim()));
+   const outcomes=closed.map(t=>{const entry=Number(t.entry),exit=Number(t.exit);if(!Number.isFinite(entry)||!Number.isFinite(exit))return "unknown";const up=exit>entry,down=exit<entry;return (t.side==="Long"?up:t.side==="Short"?down:up)?"win":(up||down)?"loss":"breakeven";});
+   const summary={totalTrades:trades.length,closedTrades:closed.length,wins:outcomes.filter(x=>x==="win").length,losses:outcomes.filter(x=>x==="loss").length,breakeven:outcomes.filter(x=>x==="breakeven").length,openTrades:trades.length-closed.length};
+   const {data,error}=await getSupabase().functions.invoke("telegram-notify",{body:{action,workspace_id:workspaceId,bot_token:botToken.trim(),chat_id:chatId.trim(),summary}});
+   if(error)throw new Error(error.message||"Telegram request failed.");if(data?.error)throw new Error(String(data.error));
+   setNotice(action==="test"?"Telegram test message sent. No journal data was included.":"Journal summary sent. Only aggregate trade counts and directional outcomes were shared.");
+  }catch(error){setNotice(error instanceof Error?error.message:"Telegram integration is unavailable.");}
   finally{setBusy(false);}
  }
- useEffect(()=>{if(workspaceId)invoke("status");},[workspaceId]);
  return <View style={{backgroundColor:"#111d2e",borderColor:"#24354b",borderWidth:1,borderRadius:16,padding:17,marginBottom:24}}>
   <Text style={{color:"#f4f7fb",fontSize:17,fontWeight:"800"}}>Telegram notifications</Text>
-  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Server-side bot connection test. The bot token and destination chat are never entered into or stored in the app. This does not send journal details or enable automatic alerts.</Text>
-  <Text style={{color:"#b8c5d5",fontSize:10,fontWeight:"800",marginTop:10}}>{configured===true?"SERVER CONFIGURED":configured===false?"NOT CONFIGURED":"CHECKING CONFIGURATION"}</Text>
-  <Pressable disabled={busy||!workspaceId} onPress={()=>invoke("test")} style={{backgroundColor:"#23476a",borderRadius:8,padding:11,alignItems:"center",marginTop:9,opacity:busy||!workspaceId?0.55:1}}><Text style={{color:"#e5f3ff",fontSize:10,fontWeight:"800"}}>{busy?"Please wait…":"Send test message"}</Text></Pressable>
+  <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Use your own bot. Credentials stay in this screen's memory only and are sent over HTTPS for the requested action; they are not saved by SamFXBook. A summary shares aggregate counts only—not trade notes, screenshots, balances or credentials.</Text>
+  <Text style={{color:"#b8c5d5",fontSize:10,fontWeight:"800",marginTop:10}}>Bot token</Text>
+  <TextInput value={botToken} onChangeText={setBotToken} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="123456:your-bot-token" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderColor:"#2b405a",borderWidth:1,borderRadius:8,padding:10,marginTop:6,fontSize:10}}/>
+  <Text style={{color:"#b8c5d5",fontSize:10,fontWeight:"800",marginTop:10}}>Destination chat ID</Text>
+  <TextInput value={chatId} onChangeText={setChatId} keyboardType="default" autoCapitalize="none" placeholder="Your Telegram chat ID" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderColor:"#2b405a",borderWidth:1,borderRadius:8,padding:10,marginTop:6,fontSize:10}}/>
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:10}}>
+   <Pressable disabled={busy||!workspaceId||!botToken.trim()||!chatId.trim()} onPress={()=>invoke("test")} style={{backgroundColor:"#23476a",borderRadius:8,padding:11,opacity:busy||!workspaceId||!botToken.trim()||!chatId.trim()?0.55:1}}><Text style={{color:"#e5f3ff",fontSize:10,fontWeight:"800"}}>{busy?"Please wait…":"Send test message"}</Text></Pressable>
+   <Pressable disabled={busy||!workspaceId||!botToken.trim()||!chatId.trim()||!trades.length} onPress={()=>invoke("summary")} style={{backgroundColor:"#28533f",borderRadius:8,padding:11,opacity:busy||!workspaceId||!botToken.trim()||!chatId.trim()||!trades.length?0.55:1}}><Text style={{color:"#e5f3ff",fontSize:10,fontWeight:"800"}}>Send journal summary</Text></Pressable>
+  </View>
   <Text accessibilityLiveRegion="polite" style={{color:"#a9c8e5",fontSize:10,lineHeight:15,marginTop:9}}>{notice}</Text>
  </View>;
 }
