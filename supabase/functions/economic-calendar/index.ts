@@ -5,13 +5,13 @@ function json(status:number,body:unknown){return new Response(JSON.stringify(bod
 function validDate(value:unknown):value is string{return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;}
 const handler=withSupabase({auth:"user"},async(req,ctx)=>{
  try{
-  const userId=ctx.userClaims?.sub;if(!userId)return json(401,{error:"Sign in is required."});
+  const userId=ctx.userClaims?.id;if(!userId)return json(401,{error:"Sign in is required."});
   const body=await req.json();
   if(body?.action==="status")return json(200,{configured:Boolean(Deno.env.get("FMP_API_KEY")),provider:"FMP",timezone:"UTC"});
   if(body?.action!=="fetch")return json(400,{error:"Unsupported calendar action."});
   const {data:hasMfa,error:mfaError}=await ctx.supabase.rpc("current_user_has_verified_mfa");
   if(mfaError)throw mfaError;
-  if(hasMfa===true&&ctx.userClaims?.aal!=="aal2")return json(403,{error:"Complete authenticator verification before using integrations."});
+  if(hasMfa===true&&ctx.jwtClaims?.aal!=="aal2")return json(403,{error:"Complete authenticator verification before using integrations."});
   const workspaceId=typeof body.workspace_id==="string"?body.workspace_id:"";
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(workspaceId))return json(400,{error:"A valid workspace ID is required."});
   const {data:member,error:memberError}=await ctx.supabaseAdmin.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",userId).maybeSingle();
