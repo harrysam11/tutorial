@@ -217,7 +217,7 @@ export default function App() {
       if (remaining <= 0) { setMessage("A trade can contain up to five screenshots."); return; }
       const picked = await DocumentPicker.getDocumentAsync({ type: "image/*", multiple: true, copyToCacheDirectory: true, base64: true });
       if (picked.canceled) return;
-      const attachments = [];
+      const attachments: ScreenshotAttachment[] = [];
       for (const asset of picked.assets.slice(0, remaining)) {
         const mimeType = asset.mimeType;
         if (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp") {
