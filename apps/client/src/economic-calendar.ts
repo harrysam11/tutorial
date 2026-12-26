@@ -33,7 +33,11 @@ function eventId(time:string,currency:string,title:string):string {
 }
 function normalizeEvent(row: Record<string,unknown>, source:"csv"|"fmp"): EconomicEvent | null {
   const rawTime = text(row.time ?? row.date ?? row.datetime,80);
-  const parsed = new Date(rawTime);
+  const providerUtcTime = source === "fmp" && /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?$/.test(rawTime)
+    ? rawTime.replace(" ", "T") + "Z" : rawTime;
+  const hasExplicitTimezone = /(?:[zZ]|[+-]\\d{2}:?\\d{2})$/.test(providerUtcTime);
+  if (source === "csv" && !hasExplicitTimezone) return null;
+  const parsed = new Date(providerUtcTime);
   const title = text(row.event ?? row.title ?? row.name,180);
   const country = text(row.country ?? row.region,8).toUpperCase();
   const currency = text(row.currency,8).toUpperCase() || COUNTRY_CURRENCY[country] || "";
