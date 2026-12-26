@@ -58,6 +58,22 @@ create trigger telegram_disconnect_disables_schedule
 after delete on public.telegram_connections
 for each row execute function private.disable_telegram_schedule_after_disconnect();
 
+create or replace function private.disable_telegram_schedule_after_membership_delete()
+returns trigger language plpgsql security definer set search_path=pg_catalog,public
+as $membership$
+begin
+  update public.telegram_summary_schedules
+     set enabled=false,updated_at=now()
+   where workspace_id=old.workspace_id and user_id=old.user_id;
+  return old;
+end;
+$membership$;
+revoke all on function private.disable_telegram_schedule_after_membership_delete() from public,anon,authenticated;
+drop trigger if exists workspace_membership_delete_disables_telegram_schedule on public.workspace_members;
+create trigger workspace_membership_delete_disables_telegram_schedule
+after delete on public.workspace_members
+for each row execute function private.disable_telegram_schedule_after_membership_delete();
+
 create or replace function public.save_telegram_summary_schedule(
   p_workspace_id uuid,p_user_id uuid,p_frequency text,p_weekday smallint,
   p_send_time time,p_timezone text,p_enabled boolean
@@ -169,6 +185,7 @@ begin
   for s in
     select sc.*,tc.vault_secret_id,tc.chat_id
     from public.telegram_summary_schedules sc
+    join public.workspace_members wm on wm.workspace_id=sc.workspace_id and wm.user_id=sc.user_id
     join public.telegram_connections tc on tc.workspace_id=sc.workspace_id and tc.user_id=sc.user_id
     where sc.enabled=true
       and sc.deleted_at is null
