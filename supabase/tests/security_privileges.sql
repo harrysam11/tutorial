@@ -140,6 +140,13 @@ begin
   if not exists(select 1 from cron.job where jobname='telegram-summary-scheduler') then
     raise exception 'Telegram summary cron job is missing';
   end if;
+  if not exists(
+    select 1 from pg_trigger
+    where tgname='workspace_membership_delete_disables_telegram_schedule'
+      and tgrelid='public.workspace_members'::regclass and not tgisinternal
+  ) then
+    raise exception 'Workspace membership removal must disable scheduled Telegram delivery';
+  end if;
 
   select decrypted_secret into v_secret from vault.decrypted_secrets where name='telegram_scheduler_hmac_secret';
   v_ts:=extract(epoch from clock_timestamp())::bigint;
