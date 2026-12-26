@@ -26,6 +26,9 @@ import ReportExportPanel from "./src/ReportExportPanel";
 import TradeCalendar from "./src/TradeCalendar";
 import PerformanceCoachPanel from "./src/PerformanceCoachPanel";
 import AdvancedAnalyticsPanel from "./src/AdvancedAnalyticsPanel";
+import EconomicCalendarPanel from "./src/EconomicCalendarPanel";
+import TelegramIntegrationPanel from "./src/TelegramIntegrationPanel";
+import ExternalAICoachPanel from "./src/ExternalAICoachPanel";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
 
@@ -367,6 +370,9 @@ export default function App() {
           <Text style={styles.message}>This is tag-based journaling analytics, not automated ICT pattern detection or a trading signal.</Text>
         </View>
         </View>
+        <EconomicCalendarPanel trades={trades} />
+        <TelegramIntegrationPanel workspaceId={workspaceId} />
+        <ExternalAICoachPanel workspaceId={workspaceId} />
         <TradeCalendar trades={trades} />
         <PerformanceCoachPanel trades={trades} />
         <AdvancedAnalyticsPanel trades={trades} />
