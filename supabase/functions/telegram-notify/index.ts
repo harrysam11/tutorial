@@ -4,11 +4,11 @@ const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":
 function json(status:number,body:unknown){return new Response(JSON.stringify(body),{status,headers});}
 const handler=withSupabase({auth:"user"},async(req,ctx)=>{
  try{
-  const userId=ctx.userClaims?.sub;if(!userId)return json(401,{error:"Sign in is required."});
+  const userId=ctx.userClaims?.id;if(!userId)return json(401,{error:"Sign in is required."});
   const body=await req.json();const workspaceId=typeof body?.workspace_id==="string"?body.workspace_id:"";
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(workspaceId))return json(400,{error:"A valid workspace ID is required."});
   const {data:hasMfa,error:mfaError}=await ctx.supabase.rpc("current_user_has_verified_mfa");if(mfaError)throw mfaError;
-  if(hasMfa===true&&ctx.userClaims?.aal!=="aal2")return json(403,{error:"Complete authenticator verification before using integrations."});
+  if(hasMfa===true&&ctx.jwtClaims?.aal!=="aal2")return json(403,{error:"Complete authenticator verification before using integrations."});
   const {data:member,error:memberError}=await ctx.supabaseAdmin.from("workspace_members").select("role").eq("workspace_id",workspaceId).eq("user_id",userId).maybeSingle();
   if(memberError)throw memberError;if(member?.role!=="owner")return json(403,{error:"Only the workspace owner can configure or test Telegram delivery."});
   const token=Deno.env.get("TELEGRAM_BOT_TOKEN"),chatId=Deno.env.get("TELEGRAM_CHAT_ID");
