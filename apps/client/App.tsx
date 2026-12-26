@@ -23,6 +23,7 @@ import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
 import ReportExportPanel from "./src/ReportExportPanel";
 import TradeCalendar from "./src/TradeCalendar";
 import PerformanceCoachPanel from "./src/PerformanceCoachPanel";
+import AdvancedAnalyticsPanel from "./src/AdvancedAnalyticsPanel";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
 
@@ -137,6 +138,10 @@ export default function App() {
     }
     if (!isPositiveDecimal(entry.trim()) || !isPositiveDecimal(quantity.trim()) ||
         (exit.trim() && !isPositiveDecimal(exit.trim())) ||
+        (maxFavorablePrice.trim() && !isPositiveDecimal(maxFavorablePrice.trim())) ||
+        (maxAdversePrice.trim() && !isPositiveDecimal(maxAdversePrice.trim())) ||
+        (disciplineScore.trim() && (!/^\\d$/.test(disciplineScore.trim()) || Number(disciplineScore) < 1 || Number(disciplineScore) > 5)) ||
+        ruleViolations.split(",").some(value => value.trim().length > 80) ||
         (initialRiskAmount.trim() && (!isPositiveDecimal(initialRiskAmount.trim()) || !/^[A-Z]{3}$/.test(initialRiskCurrency.trim().toUpperCase())))) {
       setMessage("Prices and quantity must be valid positive decimal values.");
       return;
@@ -336,6 +341,7 @@ export default function App() {
         </View>
         <TradeCalendar trades={trades} />
         <PerformanceCoachPanel trades={trades} />
+        <AdvancedAnalyticsPanel trades={trades} />
         <RiskCenterPanel />
         <PropFirmTrackerPanel />
         <ChartReplayPanel />
