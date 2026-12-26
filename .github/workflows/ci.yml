@@ -53,14 +53,32 @@ jobs:
           version: 3.8.0
       - name: Validate Supabase local config
         run: supabase config validate
-      - name: Isolate disposable database ports for CI
+      - name: Allocate isolated database ports for CI
         run: |
           node <<'NODE'
           const fs = require("node:fs");
+          const net = require("node:net");
           const path = "supabase/config.jsonc";
           const config = JSON.parse(fs.readFileSync(path, "utf8"));
-          config.db = { ...(config.db ?? {}), port: 55432, shadow_port: 55430 };
-          fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
+
+          function freePort() {
+            return new Promise((resolve, reject) => {
+              const server = net.createServer();
+              server.once("error", reject);
+              server.listen(0, "127.0.0.1", () => {
+                const address = server.address();
+                server.close(error => error ? reject(error) : resolve(address.port));
+              });
+            });
+          }
+
+          (async () => {
+            const [port, shadow_port] = await Promise.all([freePort(), freePort()]);
+            if (port === shadow_port) throw new Error("Allocated duplicate database ports");
+            config.db = { ...(config.db ?? {}), port, shadow_port };
+            fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\\n");
+            console.log(`Allocated Supabase database port ${port} and shadow port ${shadow_port}`);
+          })().catch(error => { console.error(error); process.exit(1); });
           NODE
       - name: Start disposable local Supabase stack
         run: supabase start
