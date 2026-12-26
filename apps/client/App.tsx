@@ -11,6 +11,7 @@ import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
 import TradingAccountsPanel from "./src/TradingAccountsPanel";
 import ChartReplayPanel from "./src/ChartReplayPanel";
+import OhlcExcursionPanel from "./src/OhlcExcursionPanel";
 import BacktestingPanel from "./src/BacktestingPanel";
 import StrategyPlaybookPanel from "./src/StrategyPlaybookPanel";
 import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, calculateConfluenceBreakdowns } from "./src/analytics";
@@ -263,6 +264,14 @@ export default function App() {
     catch (error) { setMessage(error instanceof Error ? error.message : "Could not delete execution."); }
   }
 
+  async function applyOhlcExcursion(tradeId: string, maxFavorablePrice: string, maxAdversePrice: string) {
+    const existing = trades.find(trade => trade.id === tradeId);
+    if (!existing || !existing.exit.trim()) throw new Error("Select an existing closed trade before applying excursion values.");
+    await saveTrade({ ...existing, maxFavorablePrice, maxAdversePrice, syncState: "pending" });
+    await refreshTrades();
+    setMessage("OHLC excursion values saved locally. They will be included in your encrypted backup and optional sync.");
+  }
+
   async function exportBackup() {
     setBackupBusy(true);
     try {
@@ -379,6 +388,7 @@ export default function App() {
         <RiskCenterPanel />
         <PropFirmTrackerPanel />
         <ChartReplayPanel />
+        <OhlcExcursionPanel trades={trades} onApply={applyOhlcExcursion} />
         <BacktestingPanel />
         <StrategyPlaybookPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
