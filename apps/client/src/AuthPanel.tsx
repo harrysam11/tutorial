@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
-import { createPersonalWorkspace, currentSession, getSupabase, onSessionChange, signInWithPassword, signOut } from "./supabase";
+import { createPersonalWorkspace, currentSession, getSupabase, onSessionChange, requestPasswordReset, signInWithPassword, signOut, updateAccountPassword } from "./supabase";
 
 type WorkspaceOption = { id: string; name: string };
 const ACTIVE_WORKSPACE_KEY = "samfxbook.active-workspace:";
@@ -34,6 +34,9 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
   const [session,setSession]=useState<Session|null>(null);
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
+  const [resetMode,setResetMode]=useState(false);
+  const [newPassword,setNewPassword]=useState("");
+  const [changePasswordMode,setChangePasswordMode]=useState(false);
   const [workspaceName,setWorkspaceName]=useState("My Workspace");
   const [workspaces,setWorkspaces]=useState<WorkspaceOption[]>([]);
   const [workspaceId,setWorkspaceId]=useState<string|null>(null);
@@ -99,6 +102,14 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
           <Text selectable style={{color:"#8fa7c1",fontSize:9,marginTop:3}}>{row.id}</Text>
         </Pressable>
       )}
+      {changePasswordMode ? <>
+        <Text style={{color:"#b8c5d5",fontSize:11,fontWeight:"700",marginTop:13,marginBottom:7}}>New password · minimum 12 characters</Text>
+        <TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry autoComplete="new-password" placeholder="New password" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:10,marginTop:5}}/>
+        <Pressable disabled={busy||newPassword.length<12} onPress={()=>run(async()=>{await updateAccountPassword(newPassword);setNewPassword("");setChangePasswordMode(false);setNotice("Password updated successfully.");})} style={{backgroundColor:"#23476a",padding:11,borderRadius:9,alignItems:"center",marginTop:9,opacity:busy||newPassword.length<12?0.55:1}}>
+          <Text style={{color:"#e5f3ff",fontWeight:"800",fontSize:12}}>{busy?"Please wait…":"Update password"}</Text>
+        </Pressable>
+        <Pressable onPress={()=>{setChangePasswordMode(false);setNewPassword("");}} style={{padding:8,alignItems:"center"}}><Text style={{color:"#9fc9e9",fontSize:11}}>Cancel password change</Text></Pressable>
+      </> : <Pressable onPress={()=>setChangePasswordMode(true)} style={{padding:10,alignItems:"center",marginTop:5}}><Text style={{color:"#9fc9e9",fontSize:11,fontWeight:"700"}}>Change password</Text></Pressable>}
       <TextInput value={workspaceName} onChangeText={setWorkspaceName} placeholder="New workspace name" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:10,marginTop:12}}/>
       <Pressable disabled={busy||!workspaceName.trim()} onPress={()=>run(async()=>{
         const id=await createPersonalWorkspace(workspaceName);
@@ -112,10 +123,19 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
       <Pressable disabled={busy} onPress={()=>run(async()=>{await signOut();setSession(null);setWorkspaces([]);setWorkspaceId(null);onWorkspaceReady?.(null);})} style={{padding:10,alignItems:"center",marginTop:4}}><Text style={{color:"#efaaaa",fontSize:11,fontWeight:"700"}}>Sign out</Text></Pressable>
     </> : <>
       <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" placeholder="Email address" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:11,marginTop:12}}/>
-      <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" placeholder="Password" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:11,marginTop:9}}/>
-      <Pressable disabled={busy} onPress={()=>run(async()=>{const next=await signInWithPassword(email,password);setPassword("");await applySession(next);})} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:11,opacity:busy?0.55:1}}>
-        <Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{busy?"Please wait…":"Sign in"}</Text>
-      </Pressable>
+      {resetMode ? <>
+        <Text style={{color:"#9aacc1",fontSize:11,lineHeight:16,marginTop:9}}>We'll send a password recovery link to this address. The destination is controlled by the Supabase Auth URL configuration.</Text>
+        <Pressable disabled={busy} onPress={()=>run(async()=>{await requestPasswordReset(email);setNotice("If the account exists, a recovery email has been requested. Check your inbox and follow its link.");setResetMode(false);})} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:11,opacity:busy?0.55:1}}>
+          <Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{busy?"Please wait…":"Send recovery email"}</Text>
+        </Pressable>
+        <Pressable onPress={()=>setResetMode(false)} style={{padding:9,alignItems:"center"}}><Text style={{color:"#9fc9e9",fontSize:11}}>Back to sign in</Text></Pressable>
+      </> : <>
+        <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" placeholder="Password" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:11,marginTop:9}}/>
+        <Pressable disabled={busy} onPress={()=>run(async()=>{const next=await signInWithPassword(email,password);setPassword("");await applySession(next);})} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:11,opacity:busy?0.55:1}}>
+          <Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{busy?"Please wait…":"Sign in"}</Text>
+        </Pressable>
+        <Pressable onPress={()=>setResetMode(true)} style={{padding:9,alignItems:"center"}}><Text style={{color:"#9fc9e9",fontSize:11,fontWeight:"700"}}>Forgot password?</Text></Pressable>
+      </>}
       <Text style={{color:"#778ba3",fontSize:10,lineHeight:15,marginTop:8}}>Account creation is intentionally not offered in-app. An administrator must provision or invite users through the Supabase Auth dashboard.</Text>
     </>}
     {notice?<Text accessibilityLiveRegion="polite" style={{color:"#a9c8e5",fontSize:11,lineHeight:16,marginTop:9}}>{notice}</Text>:null}
