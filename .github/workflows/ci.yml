@@ -76,7 +76,7 @@ jobs:
             const [port, shadow_port] = await Promise.all([freePort(), freePort()]);
             if (port === shadow_port) throw new Error("Allocated duplicate database ports");
             config.db = { ...(config.db ?? {}), port, shadow_port };
-            fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\\n");
+            fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
             console.log(`Allocated Supabase database port ${port} and shadow port ${shadow_port}`);
           })().catch(error => { console.error(error); process.exit(1); });
           NODE
