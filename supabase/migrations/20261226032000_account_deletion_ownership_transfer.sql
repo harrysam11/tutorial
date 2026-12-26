@@ -5,38 +5,28 @@ alter table public.import_batches
   add constraint import_batches_created_by_fkey
   foreign key (created_by) references auth.users(id) on delete set null;
 
--- Return only whether the current user has a verified MFA factor; no factor
--- identifiers or TOTP secrets are exposed through this helper.
-create or replace function private.current_user_has_verified_mfa()
+-- Expose only a boolean; never return factor identifiers or TOTP secrets.
+-- SECURITY DEFINER is restricted to authenticated callers and an explicit
+-- auth.uid() check. The function has no write privileges.
+create or replace function public.current_user_has_verified_mfa()
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select exists (
+  select (select auth.uid()) is not null and exists (
     select 1 from auth.mfa_factors
     where user_id = (select auth.uid()) and status = 'verified'
   );
 $$;
-revoke all on function private.current_user_has_verified_mfa() from public, anon;
-grant execute on function private.current_user_has_verified_mfa() to authenticated;
-
-create or replace function public.current_user_has_verified_mfa()
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select private.current_user_has_verified_mfa();
-$$;
 revoke all on function public.current_user_has_verified_mfa() from public, anon;
 grant execute on function public.current_user_has_verified_mfa() to authenticated;
 
--- Ownership transfer is atomic. The previous owner becomes an admin; the
--- confirmed existing member becomes the sole owner and workspace creator.
-create or replace function private.transfer_workspace_ownership(
+-- Ownership transfer is atomic. Only the current creator/owner can invoke it.
+-- The previous owner becomes an admin; a confirmed existing member becomes
+-- the new owner and workspace creator.
+create or replace function public.transfer_workspace_ownership(
   target_workspace uuid,
   new_owner_user uuid
 )
@@ -55,7 +45,7 @@ begin
     raise exception 'authentication required' using errcode = '28000';
   end if;
 
-  if private.current_user_has_verified_mfa()
+  if public.current_user_has_verified_mfa()
      and coalesce((select auth.jwt() ->> 'aal'), 'aal1') <> 'aal2' then
     raise exception 'second-factor verification required' using errcode = '42501';
   end if;
@@ -95,20 +85,6 @@ begin
     set created_by = new_owner_user
     where id = target_workspace;
 end;
-$$;
-revoke all on function private.transfer_workspace_ownership(uuid, uuid) from public, anon;
-grant execute on function private.transfer_workspace_ownership(uuid, uuid) to authenticated;
-
-create or replace function public.transfer_workspace_ownership(
-  target_workspace uuid,
-  new_owner_user uuid
-)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$
-  select private.transfer_workspace_ownership(target_workspace, new_owner_user);
 $$;
 revoke all on function public.transfer_workspace_ownership(uuid, uuid) from public, anon;
 grant execute on function public.transfer_workspace_ownership(uuid, uuid) to authenticated;
