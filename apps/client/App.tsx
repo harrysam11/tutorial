@@ -371,7 +371,7 @@ export default function App() {
         </View>
         </View>
         <EconomicCalendarPanel trades={trades} workspaceId={workspaceId} />
-        <TelegramIntegrationPanel workspaceId={workspaceId} />
+        <TelegramIntegrationPanel workspaceId={workspaceId} trades={trades} />
         <ExternalAICoachPanel workspaceId={workspaceId} />
         <TradeCalendar trades={trades} />
         <PerformanceCoachPanel trades={trades} />
