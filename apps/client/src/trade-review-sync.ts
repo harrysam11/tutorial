@@ -24,7 +24,7 @@ export function validateReviewMetadata(value:unknown):asserts value is TradeRevi
  if(row.confluences!==undefined&&(!Array.isArray(row.confluences)||row.confluences.length>20||row.confluences.some(v=>typeof v!=="string"||v.length>64)))throw new Error("Remote trade confluences are invalid.");
  if(row.disciplineScore!==undefined&&(!Number.isInteger(row.disciplineScore)||Number(row.disciplineScore)<1||Number(row.disciplineScore)>5))throw new Error("Remote discipline score must be an integer from 1 to 5.");
  if(row.ruleViolations!==undefined&&(!Array.isArray(row.ruleViolations)||row.ruleViolations.length>20||row.ruleViolations.some(v=>typeof v!=="string"||v.length>80)))throw new Error("Remote rule violations are invalid.");
- for(const key of ["maxFavorablePrice","maxAdversePrice"]){const v=row[key];if(v!==undefined&&(typeof v!=="string"||v.length>64||!/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(v)))throw new Error("Remote excursion price is invalid.");}
+ for(const key of ["maxFavorablePrice","maxAdversePrice"]){const v=row[key];if(v!==undefined&&(typeof v!=="string"||v.length>64||!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v)))throw new Error("Remote excursion price is invalid.");}
  if(JSON.stringify(row).length>8192)throw new Error("Remote trade review metadata is too large.");
 }
 export function reviewFieldsFromRemote(value:unknown):Pick<JournalTrade,"setup"|"confluences"|"emotion"|"notes"|"lesson"|"disciplineScore"|"ruleViolations"|"maxFavorablePrice"|"maxAdversePrice">{
