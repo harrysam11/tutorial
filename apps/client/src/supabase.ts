@@ -65,6 +65,22 @@ export async function signInWithPassword(email: string, password: string): Promi
   return data.session;
 }
 
+export async function requestPasswordReset(email: string): Promise<void> {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+    throw new Error("Enter a valid email address.");
+  }
+  const { error } = await getSupabase().auth.resetPasswordForEmail(normalizedEmail);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateAccountPassword(password: string): Promise<void> {
+  if (password.length < 12) throw new Error("Use at least 12 characters for your new password.");
+  const { data, error } = await getSupabase().auth.updateUser({ password });
+  if (error) throw new Error(error.message);
+  if (!data.user) throw new Error("Password update was not confirmed by Supabase Auth.");
+}
+
 export async function signOut(): Promise<void> {
   const { error } = await getSupabase().auth.signOut();
   if (error) throw new Error(error.message);
