@@ -23,13 +23,13 @@ BEGIN
   LOOP
     EXECUTE format(
       'CREATE POLICY %I ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING (
-        array[(select auth.jwt()->>''aal'')] <@ (
+        array[coalesce((select auth.jwt()->>''aal''), ''aal1'')] <@ (
           select case when count(id) > 0 then array[''aal2''] else array[''aal1'',''aal2''] end
           from auth.mfa_factors
           where (select auth.uid()) = user_id and status = ''verified''
         )
       ) WITH CHECK (
-        array[(select auth.jwt()->>''aal'')] <@ (
+        array[coalesce((select auth.jwt()->>''aal''), ''aal1'')] <@ (
           select case when count(id) > 0 then array[''aal2''] else array[''aal1'',''aal2''] end
           from auth.mfa_factors
           where (select auth.uid()) = user_id and status = ''verified''
