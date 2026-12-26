@@ -17,6 +17,7 @@ import { loadInstrumentSpecs } from "./src/instrument-specs";
 import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
 import ReportExportPanel from "./src/ReportExportPanel";
 import TradeCalendar from "./src/TradeCalendar";
+import PerformanceCoachPanel from "./src/PerformanceCoachPanel";
 
 function isPositiveDecimal(value: string) { return /^(?=.*[1-9])\d+(\.\d+)?$/.test(value); }
 
@@ -316,6 +317,7 @@ export default function App() {
         </View>
         </View>
         <TradeCalendar trades={trades} />
+        <PerformanceCoachPanel trades={trades} />
         <RiskCenterPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
         <ReportExportPanel trades={trades} />
