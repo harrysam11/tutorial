@@ -70,6 +70,20 @@ function validateTrades(value: unknown): JournalTrade[] {
       if (value !== undefined && !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) throw new Error("Invalid " + label + " in trade row " + (index + 1) + ".");
     }
     const disciplineScore = row.disciplineScore;
+    let screenshots: JournalTrade["screenshots"];
+    if (row.screenshots !== undefined) {
+      if (!Array.isArray(row.screenshots) || row.screenshots.length > 5) throw new Error("A trade may contain at most five screenshots.");
+      screenshots = row.screenshots.map((value, screenshotIndex) => {
+        if (!value || typeof value !== "object") throw new Error("Invalid screenshot in trade row " + (index + 1) + ".");
+        const shot = value as Record<string, unknown>;
+        if (typeof shot.id !== "string" || !shot.id || shot.id.length > 120 || typeof shot.name !== "string" || shot.name.length > 180 ||
+            !["image/jpeg","image/png","image/webp"].includes(String(shot.mimeType)) || typeof shot.base64 !== "string" || shot.base64.length > 1_400_000 ||
+            !/^[A-Za-z0-9+/]*={0,2}$/.test(shot.base64) || shot.base64.length % 4 !== 0 || typeof shot.addedAt !== "string" || !Number.isFinite(Date.parse(shot.addedAt))) {
+          throw new Error("Invalid screenshot " + (screenshotIndex + 1) + " in trade row " + (index + 1) + ".");
+        }
+        return { id: shot.id, name: shot.name, mimeType: shot.mimeType as "image/jpeg"|"image/png"|"image/webp", base64: shot.base64, addedAt: shot.addedAt };
+      });
+    }
     if (disciplineScore !== undefined && (!Number.isInteger(disciplineScore) || Number(disciplineScore) < 1 || Number(disciplineScore) > 5)) {
       throw new Error("Discipline score must be an integer from 1 to 5 in trade row " + (index + 1) + ".");
     }
@@ -126,6 +140,7 @@ function validateTrades(value: unknown): JournalTrade[] {
       ...(ruleViolations !== undefined ? { ruleViolations } : {}),
       ...(maxFavorablePrice !== undefined ? { maxFavorablePrice } : {}),
       ...(maxAdversePrice !== undefined ? { maxAdversePrice } : {}),
+      ...(screenshots !== undefined ? { screenshots } : {}),
       ...(importMetadata !== undefined ? { importMetadata } : {})
     };
   });
