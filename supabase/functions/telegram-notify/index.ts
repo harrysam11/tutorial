@@ -23,7 +23,7 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
    const sendTime=typeof body?.send_time==="string"?body.send_time:"";
    const timezone=typeof body?.timezone==="string"?body.timezone.trim():"";
    if(!frequency||!/^([01]\d|2[0-3]):[0-5]\d$/.test(sendTime)||!timezone||timezone.length>80||
-      (frequency==="weekly"&&(!Number.isInteger(weekday)||weekday<1||weekday>7)))return json(400,{error:"Choose a valid frequency, time, timezone and weekday."});
+      (frequency==="weekly"&&(weekday===null||!Number.isInteger(weekday)||weekday<1||weekday>7)))return json(400,{error:"Choose a valid frequency, time, timezone and weekday."});
    const {data,error}=await ctx.supabaseAdmin.rpc("save_telegram_summary_schedule",{
     p_workspace_id:workspaceId,p_user_id:userId,p_frequency:frequency,p_weekday:weekday,
     p_send_time:sendTime,p_timezone:timezone,p_enabled:body?.enabled===true
