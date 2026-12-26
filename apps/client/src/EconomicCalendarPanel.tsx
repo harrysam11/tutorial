@@ -7,7 +7,7 @@ import {getSupabase} from "./supabase";
 
 const STORAGE_KEY="samfxbook.economic-calendar.v1";
 function buttonStyle(disabled:boolean){return {backgroundColor:"#23476a",borderRadius:8,paddingVertical:10,paddingHorizontal:12,opacity:disabled?0.55:1};}
-export default function EconomicCalendarPanel({trades}:{trades:JournalTrade[]}){
+export default function EconomicCalendarPanel({trades,workspaceId}:{trades:JournalTrade[];workspaceId:string|null}){
  const [events,setEvents]=useState<EconomicEvent[]>([]);
  const [csv,setCsv]=useState("");
  const [busy,setBusy]=useState(false);
@@ -19,7 +19,7 @@ export default function EconomicCalendarPanel({trades}:{trades:JournalTrade[]}){
  const related=new Map(correlations.map(item=>[item.event.id,item.trades.length]));
  const visible=events.filter(event=>filter==="all"||event.impact===filter).slice(0,40);
  async function importCsv(){setBusy(true);setNotice("");try{const parsed=parseEconomicCalendarCsv(csv);await persist(dedupeEconomicEvents([...events,...parsed]));setCsv("");setNotice("Imported "+parsed.length+" event(s). Events stay on this device and are not cloud-synced.");}catch(error){setNotice(error instanceof Error?error.message:"Could not import calendar CSV.");}finally{setBusy(false);}}
- async function fetchProvider(){setBusy(true);setNotice("");try{const from=new Date().toISOString().slice(0,10);const to=new Date(Date.now()+30*86400000).toISOString().slice(0,10);const {data,error}=await getSupabase().functions.invoke("economic-calendar",{body:{action:"fetch",from,to}});if(error)throw new Error(error.message||"Calendar provider request failed.");if(data?.error)throw new Error(String(data.error));const fetched=normalizeFmpEconomicEvents(data?.events);await persist(dedupeEconomicEvents([...events,...fetched]));setNotice("Fetched "+fetched.length+" event(s) from "+String(data?.provider??"provider")+". Times are UTC.");}catch(error){setNotice(error instanceof Error?error.message:"Could not fetch calendar data.");}finally{setBusy(false);}}
+ async function fetchProvider(){setBusy(true);setNotice("");try{const from=new Date().toISOString().slice(0,10);const to=new Date(Date.now()+30*86400000).toISOString().slice(0,10);const {data,error}=await getSupabase().functions.invoke("economic-calendar",{body:{action:"fetch",workspace_id:workspaceId,from,to}});if(error)throw new Error(error.message||"Calendar provider request failed.");if(data?.error)throw new Error(String(data.error));const fetched=normalizeFmpEconomicEvents(data?.events);await persist(dedupeEconomicEvents([...events,...fetched]));setNotice("Fetched "+fetched.length+" event(s) from "+String(data?.provider??"provider")+". Times are UTC.");}catch(error){setNotice(error instanceof Error?error.message:"Could not fetch calendar data.");}finally{setBusy(false);}}
  return <View style={{backgroundColor:"#111d2e",borderColor:"#24354b",borderWidth:1,borderRadius:16,padding:17,marginBottom:24}}>
   <Text style={{color:"#f4f7fb",fontSize:18,fontWeight:"800"}}>Economic calendar & event review</Text>
   <Text style={{color:"#8fa0b5",fontSize:10,lineHeight:15,marginTop:5}}>Import CSV or fetch from a configured provider. Closed-trade correlations use recorded close time within ±60 minutes and matching currency in the symbol; this is context, not proof that an event caused a move.</Text>
