@@ -7,6 +7,7 @@ import { loadTrades, saveTrade, deleteTrade, loadExecutions, saveExecution, dele
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
+import TradingAccountsPanel from "./src/TradingAccountsPanel";
 import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, calculateConfluenceBreakdowns } from "./src/analytics";
 import { ICT_SETUP_PRESETS, ICT_CONFLUENCE_PRESETS, toggleConfluenceSelection } from "./src/ict-taxonomy";
 import UniversalImportPanel from "./src/UniversalImportPanel";
@@ -250,6 +251,7 @@ export default function App() {
         </View>
         <AuthPanel onWorkspaceReady={setWorkspaceId} />
         <CloudSyncPanel trades={trades} workspaceId={workspaceId} onTradesChanged={refreshTrades} />
+        <TradingAccountsPanel workspaceId={workspaceId} />
         <View style={styles.hero}>
           <Text style={styles.heroEyebrow}>YOUR TRADING WORKSPACE</Text>
           <Text style={styles.heroTitle}>Trade with clarity.</Text>
