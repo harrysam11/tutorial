@@ -36,6 +36,10 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
    });
    if(error)throw error;return json(200,{updated:data===true,enabled:body?.enabled===true});
   }
+  if(action==="schedule_delete"){
+   const {data,error}=await ctx.supabaseAdmin.rpc("delete_telegram_summary_schedule",{p_workspace_id:workspaceId,p_user_id:userId});
+   if(error)throw error;return json(200,{deleted:data===true});
+  }
   if(action==="schedule_history"){
    const {data,error}=await ctx.supabaseAdmin.rpc("get_telegram_summary_history",{
     p_workspace_id:workspaceId,p_user_id:userId,p_limit:20
