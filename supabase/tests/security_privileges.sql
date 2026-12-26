@@ -96,8 +96,6 @@ begin
      or not has_function_privilege('service_role','public.delete_telegram_connection(uuid,uuid)','execute') then
     raise exception 'Security check failed: service role must execute Telegram Vault RPCs';
   end if;
-end;
-
   if not exists (
     select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where n.nspname='public' and c.relname='telegram_summary_schedules' and c.relrowsecurity
@@ -142,4 +140,5 @@ end;
   if not exists(select 1 from cron.job where jobname='telegram-summary-scheduler') then
     raise exception 'Telegram summary cron job is missing';
   end if;
+end;
 $security$;
