@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { getSupabase } from "./supabase";
+import { currentSession, getSupabase } from "./supabase";
 
 type Role = "owner" | "admin" | "editor" | "analyst" | "viewer";
 type Member = { user_id: string; role: Role; email: string | null; created_at: string };
@@ -32,14 +32,26 @@ export default function WorkspaceMembersPanel({ workspaceId }: { workspaceId: st
   useEffect(() => {
     let active = true;
     if (!workspaceId) { setActorRole(null); setMembers([]); return; }
-    callWorkspaceAdmin({ action: "list", workspace_id: workspaceId }).then(result => {
-      if (!active) return;
-      setActorRole(result.actor_role as Role);
-      setMembers(Array.isArray(result.members) ? result.members as Member[] : []);
-      setNotice("");
-    }).catch(error => {
-      if (active) { setActorRole(null); setMembers([]); setNotice(error instanceof Error ? error.message : "Unable to load workspace members."); }
-    });
+    (async () => {
+      try {
+        const session = await currentSession();
+        if (!session) { if (active) { setActorRole(null); setMembers([]); } return; }
+        const { data: membership, error } = await getSupabase().from("workspace_members")
+          .select("role").eq("workspace_id", workspaceId).eq("user_id", session.user.id).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!active) return;
+        const role = membership?.role as Role | undefined;
+        setActorRole(role ?? null);
+        if (role !== "owner" && role !== "admin") { setMembers([]); setNotice(""); return; }
+        const result = await callWorkspaceAdmin({ action: "list", workspace_id: workspaceId });
+        if (!active) return;
+        setActorRole(result.actor_role as Role);
+        setMembers(Array.isArray(result.members) ? result.members as Member[] : []);
+        setNotice("");
+      } catch (error) {
+        if (active) { setActorRole(null); setMembers([]); setNotice(error instanceof Error ? error.message : "Unable to load workspace members."); }
+      }
+    })();
     return () => { active = false; };
   }, [workspaceId]);
 
