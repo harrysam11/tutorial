@@ -18,7 +18,7 @@ import { ICT_SETUP_PRESETS, ICT_CONFLUENCE_PRESETS, toggleConfluenceSelection } 
 import UniversalImportPanel from "./src/UniversalImportPanel";
 import RiskCenterPanel from "./src/RiskCenterPanel";
 import PropFirmTrackerPanel from "./src/PropFirmTrackerPanel";
-import type { JournalTrade, Side, TradeExecution } from "./src/storage.types";
+import type { JournalTrade, Side, TradeExecution, ScreenshotAttachment } from "./src/storage.types";
 import { validateTradeExecution, summarizeExecutionFees } from "./src/execution-ledger";
 import { loadInstrumentSpecs } from "./src/instrument-specs";
 import FinancialAnalyticsPanel from "./src/FinancialAnalyticsPanel";
@@ -475,6 +475,7 @@ export default function App() {
                   {trade.emotion && trade.emotion !== "neutral" ? <Text style={styles.tradeMeta}>State · {trade.emotion}</Text> : null}
                   {trade.notes ? <Text style={styles.tradeMeta} numberOfLines={2}>{trade.notes}</Text> : null}
                   {trade.lesson ? <Text style={styles.tradeMeta} numberOfLines={2}>Lesson · {trade.lesson}</Text> : null}
+                  {trade.screenshots?.length ? <View style={{ flexDirection: "row", gap: 6, marginTop: 7 }}>{trade.screenshots.map(shot => <Image key={shot.id} source={{ uri: "data:" + shot.mimeType + ";base64," + shot.base64 }} style={{ width: 54, height: 44, borderRadius: 5 }} />)}</View> : null}
                   <Text style={styles.draftLabel}>{trade.syncState === "synced" ? "SYNCED" : "SAVED ON DEVICE"}</Text>
                   {deleteConfirmId === trade.id ? <View style={styles.confirmRow}>
                     <Text style={styles.confirmText}>Delete this entry?</Text>
