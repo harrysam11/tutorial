@@ -7,7 +7,6 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
  try{
   const userId=ctx.userClaims?.id;if(!userId)return json(401,{error:"Sign in is required."});
   const body=await req.json();
-  if(body?.action==="status")return json(200,{configured:Boolean(Deno.env.get("FMP_API_KEY")),provider:"FMP",timezone:"UTC"});
   if(body?.action!=="fetch")return json(400,{error:"Unsupported calendar action."});
   const {data:hasMfa,error:mfaError}=await ctx.supabase.rpc("current_user_has_verified_mfa");
   if(mfaError)throw mfaError;
@@ -18,18 +17,18 @@ const handler=withSupabase({auth:"user"},async(req,ctx)=>{
   if(memberError)throw memberError;if(!member)return json(403,{error:"Workspace membership is required."});
   const from=body.from,to=body.to;
   if(!validDate(from)||!validDate(to)||from>to||Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z")>90*86400000)return json(400,{error:"Choose a valid UTC date range of 90 days or less."});
-  const key=Deno.env.get("FMP_API_KEY");
-  if(!key)return json(503,{error:"Economic calendar provider is not configured. CSV import remains available offline."});
+  const key=typeof body.api_key==="string"?body.api_key.trim():"";
+  if(key.length<8||key.length>256)return json(400,{error:"Enter a valid FMP API key (8–256 characters)."});
   const url=new URL("https://financialmodelingprep.com/stable/economic-calendar");
   url.searchParams.set("from",from);url.searchParams.set("to",to);url.searchParams.set("apikey",key);
   if(typeof body.country==="string"&&/^[A-Z]{2}$/.test(body.country))url.searchParams.set("country",body.country);
   const response=await fetch(url,{signal:AbortSignal.timeout(12000)});
   if(response.status===429)return json(429,{error:"Economic calendar provider rate limit reached. Try again later."});
-  if(response.status===401||response.status===403)return json(502,{error:"Economic calendar provider rejected the configured key or plan entitlement."});
+  if(response.status===401||response.status===403)return json(502,{error:"Economic calendar provider rejected the supplied key or plan entitlement."});
   if(!response.ok)return json(502,{error:"Economic calendar provider is temporarily unavailable ("+response.status+")."});
   const events=await response.json();
   if(!Array.isArray(events))return json(502,{error:"Economic calendar provider returned an invalid response."});
-  return new Response(JSON.stringify({provider:"FMP",timezone:"UTC",events:events.slice(0,5000)}),{status:200,headers:{...headers,"Cache-Control":"private, max-age=300"}});
+  return new Response(JSON.stringify({provider:"FMP",timezone:"UTC",events:events.slice(0,5000)}),{status:200,headers:{...headers,"Cache-Control":"private, no-store"}});
  }catch(error){console.error("economic-calendar failed",error);return json(500,{error:"Economic calendar request failed. Try again later."});}
 });
 Deno.serve(req=>req.method==="OPTIONS"?new Response("ok",{headers}):req.method!=="POST"?json(405,{error:"Method not allowed."}):handler(req));
