@@ -14,6 +14,7 @@ create table if not exists public.telegram_summary_schedules (
   send_time time without time zone not null,
   timezone text not null,
   enabled boolean not null default false,
+  deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (workspace_id,user_id),
@@ -75,7 +76,7 @@ begin
   values(p_workspace_id,p_user_id,p_frequency,p_weekday,p_send_time,p_timezone,p_enabled)
   on conflict(workspace_id,user_id) do update set
     frequency=excluded.frequency,weekday=excluded.weekday,send_time=excluded.send_time,
-    timezone=excluded.timezone,enabled=excluded.enabled,updated_at=now()
+    timezone=excluded.timezone,enabled=excluded.enabled,deleted_at=null,updated_at=now()
   returning * into v_row;
   return v_row;
 end;
@@ -87,8 +88,8 @@ language sql security definer set search_path=pg_catalog,public
 as $$
   select s.id,s.frequency,s.weekday,s.send_time,s.timezone,s.enabled,s.updated_at
   from public.telegram_summary_schedules s
-  where s.workspace_id=p_workspace_id and s.user_id=p_user_id
-$$;
+  where s.workspace_id=p_workspace_id and s.user_id=p_user_id and s.deleted_at is null
+$;
 
 create or replace function public.set_telegram_summary_schedule_enabled(p_workspace_id uuid,p_user_id uuid,p_enabled boolean)
 returns boolean language plpgsql security definer set search_path=pg_catalog,public
@@ -102,6 +103,16 @@ begin
   return found;
 end;
 $$;
+
+create or replace function public.delete_telegram_summary_schedule(p_workspace_id uuid,p_user_id uuid)
+returns boolean language plpgsql security definer set search_path=pg_catalog,public
+as $
+begin
+  update public.telegram_summary_schedules set enabled=false,deleted_at=now(),updated_at=now()
+  where workspace_id=p_workspace_id and user_id=p_user_id and deleted_at is null;
+  return found;
+end;
+$;
 
 create or replace function public.get_telegram_summary_history(p_workspace_id uuid,p_user_id uuid,p_limit integer default 10)
 returns table(id uuid,status text,error_code text,scheduled_at timestamptz,sent_at timestamptz,local_run_date date,telegram_message_id bigint)
@@ -160,6 +171,7 @@ begin
     from public.telegram_summary_schedules sc
     join public.telegram_connections tc on tc.workspace_id=sc.workspace_id and tc.user_id=sc.user_id
     where sc.enabled=true
+      and sc.deleted_at is null
       and (now() at time zone sc.timezone)::time >= sc.send_time
       and (sc.frequency='daily' or extract(isodow from (now() at time zone sc.timezone)::date)::int=sc.weekday)
   loop
@@ -234,6 +246,7 @@ revoke all on function public.save_telegram_summary_schedule(uuid,uuid,text,smal
 revoke all on function public.get_telegram_summary_schedule(uuid,uuid) from public,anon,authenticated;
 revoke all on function public.set_telegram_summary_schedule_enabled(uuid,uuid,boolean) from public,anon,authenticated;
 revoke all on function public.get_telegram_summary_history(uuid,uuid,integer) from public,anon,authenticated;
+revoke all on function public.delete_telegram_summary_schedule(uuid,uuid) from public,anon,authenticated;
 revoke all on function public.verify_telegram_scheduler_request(bigint,uuid,text) from public,anon,authenticated;
 revoke all on function public.claim_due_telegram_summaries() from public,anon,authenticated;
 revoke all on function public.complete_telegram_summary_delivery(uuid,text,bigint,text) from public,anon,authenticated;
@@ -242,6 +255,7 @@ grant execute on function public.save_telegram_summary_schedule(uuid,uuid,text,s
 grant execute on function public.get_telegram_summary_schedule(uuid,uuid) to service_role;
 grant execute on function public.set_telegram_summary_schedule_enabled(uuid,uuid,boolean) to service_role;
 grant execute on function public.get_telegram_summary_history(uuid,uuid,integer) to service_role;
+grant execute on function public.delete_telegram_summary_schedule(uuid,uuid) to service_role;
 grant execute on function public.verify_telegram_scheduler_request(bigint,uuid,text) to service_role;
 grant execute on function public.claim_due_telegram_summaries() to service_role;
 grant execute on function public.complete_telegram_summary_delivery(uuid,text,bigint,text) to service_role;
