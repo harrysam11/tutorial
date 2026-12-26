@@ -12,7 +12,7 @@ declare global {
   interface ImportMeta { readonly env: ImportMetaEnv; }
 }
 
-const env = process.env ?? {};
+const env = typeof process !== "undefined" ? process.env ?? {} : {};
 const projectUrl = import.meta.env.VITE_SUPABASE_URL ?? env.EXPO_PUBLIC_SUPABASE_URL;
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
