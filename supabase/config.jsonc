@@ -6,6 +6,7 @@
     "workspace-admin": { "verify_jwt": false },
     "economic-calendar": { "verify_jwt": false },
     "telegram-notify": { "verify_jwt": false },
+    "telegram-scheduler": { "verify_jwt": false },
     "ai-coach": { "verify_jwt": false }
   }
 }
