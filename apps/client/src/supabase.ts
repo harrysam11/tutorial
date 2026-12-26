@@ -5,8 +5,8 @@ import { Platform } from "react-native";
 declare const process: { env?: Record<string, string | undefined> };
 
 const env = process.env ?? {};
-const projectUrl = env.EXPO_PUBLIC_SUPABASE_URL;
-const publishableKey = env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const projectUrl = env.VITE_SUPABASE_URL ?? env.EXPO_PUBLIC_SUPABASE_URL;
+const publishableKey = env.VITE_SUPABASE_PUBLISHABLE_KEY ?? env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 function makeStorage() {
   if (Platform.OS === "web") {
@@ -23,7 +23,7 @@ let client: SupabaseClient | undefined;
 /** Uses only the Supabase publishable key. Never configure a service-role key in the app. */
 export function getSupabase(): SupabaseClient {
   if (!projectUrl || !publishableKey) {
-    throw new Error("Cloud account is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY; local journal mode remains available.");
+    throw new Error("Cloud account is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY; local journal mode remains available.");
   }
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(projectUrl)) {
     throw new Error("Supabase project URL is invalid.");

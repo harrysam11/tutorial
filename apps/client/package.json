@@ -2,10 +2,12 @@
   "name": "@samfxbook/client",
   "version": "2.0.0",
   "private": true,
-  "main": "expo/AppEntry",
   "scripts": {
     "start": "expo start",
-    "web": "expo start --web",
+    "web": "npx --yes vite@6.4.1",
+    "dev": "npx --yes vite@6.4.1",
+    "build": "npx --yes vite@6.4.1 build",
+    "preview": "npx --yes vite@6.4.1 preview",
     "android": "expo start --android",
     "typecheck": "tsc --noEmit"
   },

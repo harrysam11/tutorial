@@ -1,0 +1,11 @@
+{
+  "name": "SamFXBook",
+  "short_name": "SamFXBook",
+  "description": "Offline-first trading journal and analytics",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": []
+}
