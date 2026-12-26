@@ -106,13 +106,13 @@ $$;
 
 create or replace function public.delete_telegram_summary_schedule(p_workspace_id uuid,p_user_id uuid)
 returns boolean language plpgsql security definer set search_path=pg_catalog,public
-as $
+as $fn$
 begin
   update public.telegram_summary_schedules set enabled=false,deleted_at=now(),updated_at=now()
   where workspace_id=p_workspace_id and user_id=p_user_id and deleted_at is null;
   return found;
-end; 
-$;
+end;
+$fn$;
 
 create or replace function public.get_telegram_summary_history(p_workspace_id uuid,p_user_id uuid,p_limit integer default 10)
 returns table(id uuid,status text,error_code text,scheduled_at timestamptz,sent_at timestamptz,local_run_date date,telegram_message_id bigint)
