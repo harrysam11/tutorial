@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
@@ -52,38 +52,89 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
   const [mfaEnrollUri,setMfaEnrollUri]=useState("");
   const [mfaFactors,setMfaFactors]=useState<Array<{id:string;status:"verified"|"unverified";friendly_name?:string|null}>>([]);
 
-  async function applySession(value: Session | null) {
-    setSession(value);
-    if(!value){
-      setMfaRequired(false);setMfaFactorId("");setMfaChallengeId("");setMfaEnrollId("");setMfaEnrollSecret("");setMfaFactors([]);\n      setWorkspaces([]);setWorkspaceId(null);onWorkspaceReady?.(null);return;
-    }
-    const rows=await loadUserWorkspaces(value.user.id);
-    const selected=await chooseWorkspace(value.user.id,rows);
-    setWorkspaces(rows);setWorkspaceId(selected);onWorkspaceReady?.(selected);
+  const mfaGateRef = useRef<Promise<boolean> | null>(null);
+
+  async function refreshMfaFactors() {
+    const factors = await getTotpFactors();
+    setMfaFactors(factors);
   }
 
-  useEffect(()=>{
-    let alive=true;
-    const syncSession=async(value:Session|null)=>{
-      try{
-        if(!alive)return;
-        setSession(value);
-        if(!value){setWorkspaces([]);setWorkspaceId(null);onWorkspaceReady?.(null);return;}
-        const rows=await loadUserWorkspaces(value.user.id);
-        const selected=await chooseWorkspace(value.user.id,rows);
-        if(!alive)return;
-        setWorkspaces(rows);setWorkspaceId(selected);onWorkspaceReady?.(selected);\n        void refreshMfaFactors().catch(()=>undefined);
-      }catch(error){if(alive)setNotice(error instanceof Error?error.message:"Unable to load workspaces.");}
-    };
-    try{
-      currentSession().then(syncSession).catch(error=>{if(alive)setNotice(error instanceof Error?error.message:"Unable to load cloud session.");});
-      const unsubscribe=onSessionChange(value=>{void syncSession(value);});
-      return ()=>{alive=false;unsubscribe();};
-    }catch(error){
-      setConfigured(false);setNotice(error instanceof Error?error.message:"Cloud account is not configured.");
-      return ()=>{alive=false;};
+  async function enforceMfa(value: Session): Promise<boolean> {
+    if (mfaGateRef.current) return mfaGateRef.current;
+    const pending = (async () => {
+      const assurance = await getMfaAssurance();
+      if (assurance.currentLevel === "aal2" || assurance.nextLevel !== "aal2") {
+        setMfaRequired(false);
+        setMfaFactorId("");
+        setMfaChallengeId("");
+        return false;
+      }
+      const factor = (await getTotpFactors()).find(item => item.status === "verified");
+      if (!factor) throw new Error("Your account requires two-factor verification, but no verified authenticator is available. Contact the workspace administrator.");
+      const { data, error } = await getSupabase().auth.mfa.challenge({ factorId: factor.id });
+      if (error) throw new Error(error.message);
+      setMfaFactorId(factor.id);
+      setMfaChallengeId(data.id);
+      setMfaCode("");
+      setMfaRequired(true);
+      setWorkspaces([]);
+      setWorkspaceId(null);
+      onWorkspaceReady?.(null);
+      return true;
+    })();
+    mfaGateRef.current = pending;
+    try { return await pending; }
+    finally { mfaGateRef.current = null; }
+  }
+
+  async function applySession(value: Session | null) {
+    setSession(value);
+    if (!value) {
+      setMfaRequired(false); setMfaFactorId(""); setMfaChallengeId("");
+      setMfaEnrollId(""); setMfaEnrollSecret(""); setMfaEnrollUri(""); setMfaFactors([]);
+      setWorkspaces([]); setWorkspaceId(null); onWorkspaceReady?.(null);
+      return;
     }
-  },[]);
+    if (await enforceMfa(value)) return;
+    const rows = await loadUserWorkspaces(value.user.id);
+    const selected = await chooseWorkspace(value.user.id, rows);
+    setWorkspaces(rows); setWorkspaceId(selected); onWorkspaceReady?.(selected);
+    await refreshMfaFactors();
+  }
+
+  useEffect(() => {
+    let alive = true;
+    const syncSession = async (value: Session | null) => {
+      try {
+        if (!alive) return;
+        setSession(value);
+        if (!value) {
+          setMfaRequired(false); setMfaFactorId(""); setMfaChallengeId("");
+          setWorkspaces([]); setWorkspaceId(null); onWorkspaceReady?.(null);
+          return;
+        }
+        if (await enforceMfa(value)) return;
+        const rows = await loadUserWorkspaces(value.user.id);
+        const selected = await chooseWorkspace(value.user.id, rows);
+        if (!alive) return;
+        setWorkspaces(rows); setWorkspaceId(selected); onWorkspaceReady?.(selected);
+        await refreshMfaFactors();
+      } catch (error) {
+        if (alive) {
+          setWorkspaces([]); setWorkspaceId(null); onWorkspaceReady?.(null);
+          setNotice(error instanceof Error ? error.message : "Unable to load secure workspace session.");
+        }
+      }
+    };
+    try {
+      currentSession().then(syncSession).catch(error => { if (alive) setNotice(error instanceof Error ? error.message : "Unable to load cloud session."); });
+      const unsubscribe = onSessionChange(value => { void syncSession(value); });
+      return () => { alive = false; unsubscribe(); };
+    } catch (error) {
+      setConfigured(false); setNotice(error instanceof Error ? error.message : "Cloud account is not configured.");
+      return () => { alive = false; };
+    }
+  }, []);
 
   async function run(action:()=>Promise<void>) {
     setBusy(true);setNotice("");
@@ -99,12 +150,12 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
       <Text style={{color:"#f4f7fb",fontSize:14,fontWeight:"800",marginTop:14}}>Two-factor verification required</Text>
       <Text style={{color:"#9aacc1",fontSize:11,lineHeight:16,marginTop:6}}>Enter the current six-digit code from your authenticator app. Your workspace and cloud sync remain locked until verification succeeds.</Text>
       <TextInput value={mfaCode} onChangeText={setMfaCode} keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" placeholder="123456" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:12,marginTop:12,letterSpacing:5}}/>
-      <Pressable disabled={busy||mfaCode.replace(/\\s/g,"").length!==6} onPress={()=>run(async()=>{
+      <Pressable disabled={busy||mfaCode.replace(/\s/g,"").length!==6} onPress={()=>run(async()=>{
         await verifyTotpChallenge(mfaFactorId,mfaChallengeId,mfaCode);
         setMfaRequired(false);setMfaCode("");
         const latest=await currentSession();if(!latest)throw new Error("Your session expired. Sign in again.");
         await applySession(latest);
-      })} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:10,opacity:busy||mfaCode.replace(/\\s/g,"").length!==6?0.55:1}}>
+      })} style={{backgroundColor:"#3b91d1",padding:12,borderRadius:9,alignItems:"center",marginTop:10,opacity:busy||mfaCode.replace(/\s/g,"").length!==6?0.55:1}}>
         <Text style={{color:"#fff",fontWeight:"800",fontSize:12}}>{busy?"Verifying…":"Verify and unlock workspace"}</Text>
       </Pressable>
       <Pressable disabled={busy} onPress={()=>run(async()=>{await signOut();setSession(null);setMfaRequired(false);setMfaCode("");})} style={{padding:10,alignItems:"center"}}><Text style={{color:"#efaaaa",fontSize:11,fontWeight:"700"}}>Cancel and sign out</Text></Pressable>
@@ -137,7 +188,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
           <Text selectable style={{color:"#f4f7fb",fontSize:12,letterSpacing:1,backgroundColor:"#0b1524",padding:10,borderRadius:8,marginTop:7}}>{mfaEnrollSecret}</Text>
           <Text selectable style={{color:"#8fa0b5",fontSize:9,marginTop:5}}>{mfaEnrollUri}</Text>
           <TextInput value={mfaCode} onChangeText={setMfaCode} keyboardType="number-pad" maxLength={6} placeholder="Enter authenticator code" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:10,marginTop:8}}/>
-          <Pressable disabled={busy||mfaCode.replace(/\\s/g,"").length!==6} onPress={()=>run(async()=>{await verifyTotpEnrollment(mfaEnrollId,mfaCode);setMfaEnrollId("");setMfaEnrollSecret("");setMfaEnrollUri("");setMfaCode("");await refreshMfaFactors();setNotice("Authenticator verified and enabled. Future sign-ins require its code.");})} style={{backgroundColor:"#28735d",padding:10,borderRadius:9,alignItems:"center",marginTop:8,opacity:busy||mfaCode.replace(/\\s/g,"").length!==6?0.55:1}}>
+          <Pressable disabled={busy||mfaCode.replace(/\s/g,"").length!==6} onPress={()=>run(async()=>{await verifyTotpEnrollment(mfaEnrollId,mfaCode);setMfaEnrollId("");setMfaEnrollSecret("");setMfaEnrollUri("");setMfaCode("");await refreshMfaFactors();setNotice("Authenticator verified and enabled. Future sign-ins require its code.");})} style={{backgroundColor:"#28735d",padding:10,borderRadius:9,alignItems:"center",marginTop:8,opacity:busy||mfaCode.replace(/\s/g,"").length!==6?0.55:1}}>
             <Text style={{color:"#fff",fontWeight:"800",fontSize:11}}>Verify and enable MFA</Text>
           </Pressable>
           <Pressable onPress={()=>{setMfaEnrollId("");setMfaEnrollSecret("");setMfaEnrollUri("");setMfaCode("");}} style={{padding:8,alignItems:"center"}}><Text style={{color:"#9fc9e9",fontSize:10}}>Cancel setup</Text></Pressable>
