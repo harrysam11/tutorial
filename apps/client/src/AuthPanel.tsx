@@ -59,7 +59,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
     setMfaFactors(factors);
   }
 
-  async function enforceMfa(value: Session): Promise<boolean> {
+  async function enforceMfa(): Promise<boolean> {
     if (mfaGateRef.current) return mfaGateRef.current;
     const pending = (async () => {
       const assurance = await getMfaAssurance();
@@ -84,18 +84,19 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
     })();
     mfaGateRef.current = pending;
     try { return await pending; }
-    finally { mfaGateRef.current = null; }
+    catch (error) { mfaGateRef.current = null; throw error; }
   }
 
   async function applySession(value: Session | null) {
     setSession(value);
     if (!value) {
+      mfaGateRef.current = null;
       setMfaRequired(false); setMfaFactorId(""); setMfaChallengeId("");
       setMfaEnrollId(""); setMfaEnrollSecret(""); setMfaEnrollUri(""); setMfaFactors([]);
       setWorkspaces([]); setWorkspaceId(null); onWorkspaceReady?.(null);
       return;
     }
-    if (await enforceMfa(value)) return;
+    if (await enforceMfa()) return;
     const rows = await loadUserWorkspaces(value.user.id);
     const selected = await chooseWorkspace(value.user.id, rows);
     setWorkspaces(rows); setWorkspaceId(selected); onWorkspaceReady?.(selected);
@@ -152,6 +153,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
       <TextInput value={mfaCode} onChangeText={setMfaCode} keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" placeholder="123456" placeholderTextColor="#7f8a9b" style={{color:"#f4f7fb",backgroundColor:"#0b1524",borderWidth:1,borderColor:"#2b405a",borderRadius:9,padding:12,marginTop:12,letterSpacing:5}}/>
       <Pressable disabled={busy||mfaCode.replace(/\s/g,"").length!==6} onPress={()=>run(async()=>{
         await verifyTotpChallenge(mfaFactorId,mfaChallengeId,mfaCode);
+        mfaGateRef.current = null;
         setMfaRequired(false);setMfaCode("");
         const latest=await currentSession();if(!latest)throw new Error("Your session expired. Sign in again.");
         await applySession(latest);
