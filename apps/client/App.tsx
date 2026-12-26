@@ -8,6 +8,7 @@ import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
 import CloudSyncPanel from "./src/CloudSyncPanel";
 import TradingAccountsPanel from "./src/TradingAccountsPanel";
+import ChartReplayPanel from "./src/ChartReplayPanel";
 import { calculateJournalStats, calculateOutcomeBreakdowns, calculateSetupBreakdowns, calculateConfluenceBreakdowns } from "./src/analytics";
 import { ICT_SETUP_PRESETS, ICT_CONFLUENCE_PRESETS, toggleConfluenceSelection } from "./src/ict-taxonomy";
 import UniversalImportPanel from "./src/UniversalImportPanel";
@@ -323,6 +324,7 @@ export default function App() {
         <PerformanceCoachPanel trades={trades} />
         <RiskCenterPanel />
         <PropFirmTrackerPanel />
+        <ChartReplayPanel />
         <FinancialAnalyticsPanel trades={trades} executions={executions} />
         <ReportExportPanel trades={trades} />
         <View style={styles.sectionHeading}><View><Text style={styles.sectionTitle}>{editingId ? "Edit journal entry" : "Quick journal"}</Text><Text style={styles.sectionSubtitle}>Entries save directly to this device.</Text></View></View>
