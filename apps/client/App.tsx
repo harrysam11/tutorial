@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
+  Image, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View
 } from "react-native";
 import { randomUUID } from "expo-crypto";
+import * as DocumentPicker from "expo-document-picker";
+import { File } from "expo-file-system";
 import { loadTrades, saveTrade, deleteTrade, loadExecutions, saveExecution, deleteExecution, restoreBackupData } from "./src/storage";
 import { createEncryptedBackup, openEncryptedBackup } from "./src/backup";
 import AuthPanel from "./src/AuthPanel";
@@ -80,6 +82,7 @@ export default function App() {
   const [ruleViolations, setRuleViolations] = useState("");
   const [maxFavorablePrice, setMaxFavorablePrice] = useState("");
   const [maxAdversePrice, setMaxAdversePrice] = useState("");
+  const [reviewScreenshots, setReviewScreenshots] = useState<import("./src/storage.types").ScreenshotAttachment[]>([]);
 
   async function refreshTrades() {
     const [rows, fills] = await Promise.all([loadTrades(), loadExecutions()]);
@@ -160,7 +163,8 @@ export default function App() {
       ...(disciplineScore.trim() ? { disciplineScore: Number(disciplineScore) } : {}),
       ruleViolations: ruleViolations.split(",").map(value => value.trim()).filter(Boolean).slice(0, 20),
       ...(maxFavorablePrice.trim() ? { maxFavorablePrice: maxFavorablePrice.trim() } : {}),
-      ...(maxAdversePrice.trim() ? { maxAdversePrice: maxAdversePrice.trim() } : {})
+      ...(maxAdversePrice.trim() ? { maxAdversePrice: maxAdversePrice.trim() } : {}),
+      ...(reviewScreenshots.length ? { screenshots: reviewScreenshots } : {})
     };
     setSaving(true);
     try {
@@ -168,7 +172,7 @@ export default function App() {
       await refreshTrades();
       setEntry(""); setExit(""); setQuantity(""); setInitialRiskAmount(""); setInitialRiskCurrency("USD"); setEditingId(null);
       setReviewSetup(""); setReviewConfluences(""); setReviewEmotion("neutral"); setReviewNotes(""); setReviewLesson("");
-      setDisciplineScore("3"); setRuleViolations(""); setMaxFavorablePrice(""); setMaxAdversePrice("");
+      setDisciplineScore("3"); setRuleViolations(""); setMaxFavorablePrice(""); setMaxAdversePrice(""); setReviewScreenshots([]);
       setMessage("Saved locally on this device. Your entry remains available offline.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save this entry locally. Please try again.");
@@ -189,7 +193,7 @@ export default function App() {
     setReviewEmotion(trade.emotion ?? "neutral"); setReviewNotes(trade.notes ?? ""); setReviewLesson(trade.lesson ?? "");
     setDisciplineScore(trade.disciplineScore === undefined ? "" : String(trade.disciplineScore));
     setRuleViolations((trade.ruleViolations ?? []).join(", "));
-    setMaxFavorablePrice(trade.maxFavorablePrice ?? ""); setMaxAdversePrice(trade.maxAdversePrice ?? "");
+    setMaxFavorablePrice(trade.maxFavorablePrice ?? ""); setMaxAdversePrice(trade.maxAdversePrice ?? ""); setReviewScreenshots(trade.screenshots ?? []);
     setMessage("Editing a local copy. Save changes to update the journal.");
   }
 
@@ -204,6 +208,30 @@ export default function App() {
       setMessage("Entry removed from this device and a deletion was queued for future sync.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not delete this entry.");
+    }
+  }
+
+  async function addReviewScreenshots() {
+    try {
+      const remaining = 5 - reviewScreenshots.length;
+      if (remaining <= 0) { setMessage("A trade can contain up to five screenshots."); return; }
+      const picked = await DocumentPicker.getDocumentAsync({ type: "image/*", multiple: true, copyToCacheDirectory: true, base64: true });
+      if (picked.canceled) return;
+      const attachments = [];
+      for (const asset of picked.assets.slice(0, remaining)) {
+        const mimeType = asset.mimeType;
+        if (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp") {
+          throw new Error("Use JPG, PNG or WebP screenshots. HEIC and other formats are not supported yet.");
+        }
+        if (asset.size !== undefined && asset.size > 1_000_000) throw new Error("Each screenshot must be 1 MB or smaller.");
+        const base64 = Platform.OS === "web" ? asset.base64 : await new File(asset.uri).base64();
+        if (!base64 || base64.length > 1_400_000) throw new Error("Screenshot is empty or exceeds the 1 MB limit.");
+        attachments.push({ id: "shot-" + randomUUID(), name: asset.name.slice(0, 180), mimeType, base64, addedAt: new Date().toISOString() } as const);
+      }
+      setReviewScreenshots(old => [...old, ...attachments].slice(0, 5));
+      setMessage(attachments.length + " screenshot(s) added locally. They will be included only in your encrypted backup, not cloud sync.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not attach screenshot.");
     }
   }
 
@@ -404,6 +432,16 @@ export default function App() {
           <View style={styles.twoColumns}>
             <View style={styles.column}><Field label="Maximum favorable price" value={maxFavorablePrice} onChangeText={setMaxFavorablePrice} placeholder="Observed high / low" keyboardType="decimal-pad" /></View>
             <View style={styles.column}><Field label="Maximum adverse price" value={maxAdversePrice} onChangeText={setMaxAdversePrice} placeholder="Observed low / high" keyboardType="decimal-pad" /></View>
+          </View>
+          <Text style={styles.label}>Trade screenshots (up to 5 · 1 MB each)</Text>
+          <Text style={styles.backupWarning}>Screenshots are stored on this device and included in encrypted backups. They are intentionally excluded from cloud sync.</Text>
+          <Pressable accessibilityRole="button" onPress={() => void addReviewScreenshots()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Add screenshot(s)</Text></Pressable>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+            {reviewScreenshots.map(shot => <View key={shot.id} style={{ width: 92 }}>
+              <Image source={{ uri: "data:" + shot.mimeType + ";base64," + shot.base64 }} style={{ width: 88, height: 72, borderRadius: 7, backgroundColor: "#0b1524" }} />
+              <Text numberOfLines={1} style={{ color: "#9aacc1", fontSize: 9, marginTop: 3 }}>{shot.name}</Text>
+              <Pressable accessibilityRole="button" onPress={() => setReviewScreenshots(old => old.filter(item => item.id !== shot.id))}><Text style={{ color: "#efaaaa", fontSize: 9, marginTop: 3 }}>Remove</Text></Pressable>
+            </View>)}
           </View>
           <Text style={styles.label}>Trade notes</Text>
           <TextInput multiline value={reviewNotes} onChangeText={setReviewNotes} placeholder="What did you see? Why did you take this trade?" placeholderTextColor="#7f8a9b" style={[styles.input, styles.reviewInput]} />
