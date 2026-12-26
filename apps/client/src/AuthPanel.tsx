@@ -110,6 +110,7 @@ export default function AuthPanel({ onWorkspaceReady }: { onWorkspaceReady?: (wo
         if (!alive) return;
         setSession(value);
         if (!value) {
+          mfaGateRef.current = null;
           setMfaRequired(false); setMfaFactorId(""); setMfaChallengeId("");
           setWorkspaces([]); setWorkspaceId(null); onWorkspaceReady?.(null);
           return;
