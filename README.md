@@ -22,7 +22,7 @@ An offline-first, multi-user trading journal and analytics app for manual trader
 - Execution ledger with partial opening/closing fills, fee capture by currency and FIFO realized gross P&L when the complete execution history is available; legacy trades use the confirmed trade-header calculation.
 - User-confirmed instrument multipliers and quote-to-account FX rates; profiles are included in encrypted backups and can be synced manually to workspace instruments with version checks. Ambiguous multi-account mappings remain local.
 - TypeScript decimal P&L foundation and a Rust finance-core crate with tests. The Rust core is not yet integrated into the UI.
-- Optional per-user FMP economic-calendar fetch, Telegram test/aggregate-summary delivery, and external AI reflection coach. Each user supplies their own provider credentials at request time; no shared provider secrets are required in Supabase. Local CSV calendar import and the built-in rules coach remain available offline.
+- Optional per-user FMP economic-calendar fetch, Vault-encrypted Telegram bot credential storage with user-triggered test/aggregate-summary delivery, and external AI reflection coach. Each user supplies their own provider credentials; no shared provider API secrets are required in Supabase. Local CSV calendar import and the built-in rules coach remain available offline.
 - User-confirmed OHLC excursion analysis from local chart CSVs. Entry/exit timestamps must align with complete candle boundaries; gaps and timezone-ambiguous timestamps are rejected. Results are previewed before replacing manual MFE/MAE fields, and remain estimates because OHLC bars do not reveal intrabar price order.
 
 ## Verification status
@@ -42,7 +42,7 @@ A green CI run proves the automated checks above, not production database parity
 
 Count-based win/loss analytics are available. Malformed closed rows are flagged for review and excluded from win-rate outcomes. Gross monetary P&L requires user-confirmed instrument multipliers and quote-to-account FX rates. When opening and closing execution fills are present and quantity-balanced, realized gross P&L is matched FIFO; otherwise a closed trade with no execution rows uses its trade-header entry, exit and quantity. Incomplete execution histories and adjustment rows are excluded. Fees are captured and summarized by currency but are not deducted; swaps, funding and historical FX rates are not included. No contract specifications or FX rates are inferred.
 
-No broker order execution, credential storage, custody, withdrawals or automatic trading is included. Never put Supabase service-role keys or other privileged secrets in the client. Local working databases are not separately encrypted at rest; encrypted backup protection does not change that boundary.
+No broker order execution, broker credential storage, custody, withdrawals or automatic trading is included. Telegram is a separate optional user-supplied integration: its bot token is stored encrypted in Supabase Vault, never in ordinary journal tables or the client. Never put Supabase service-role keys or other privileged secrets in the client. Local working databases are not separately encrypted at rest; encrypted backup protection does not change that boundary.
 
 ## Local development
 
