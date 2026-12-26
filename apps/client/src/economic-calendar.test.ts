@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {parseEconomicCalendarCsv,normalizeFmpEconomicEvents,correlateClosedTradesToEvents} from "./economic-calendar";
 import type {JournalTrade} from "./storage.types";
-const trade=(symbol:string,closedAt?:string):JournalTrade=>({id:symbol,symbol,side:"Long",entry:"1",exit:"2",quantity:"1",createdAt:"2026-12-26T10:00:00.000Z",closedAt,syncState:"pending"});
+const trade=(symbol:string,closedAt?:string):JournalTrade=>({id:symbol,symbol,side:"Long",entry:"1",exit:"2",quantity:"1",createdAt:"2026-12-26T10:00:00.000Z",...(closedAt?{closedAt}:{}),syncState:"pending"});
 describe("economic calendar normalization",()=>{
  it("parses quoted CSV and maps country codes to currencies",()=>{
   const rows=parseEconomicCalendarCsv('date,country,event,impact,actual,estimate,previous\n"2026-12-26T10:00:00Z",US,"Core CPI, monthly",High,3.1,3.0,2.9');
